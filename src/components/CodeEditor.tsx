@@ -1,0 +1,116 @@
+import Editor, { loader } from "@monaco-editor/react";
+import { useEffect } from "react";
+import * as monaco from "monaco-editor/editor/editor.api.js";
+import "monaco-editor/language/json/monaco.contribution.js";
+import "monaco-editor/languages/definitions/css/register.js";
+import "monaco-editor/languages/definitions/html/register.js";
+import "monaco-editor/languages/definitions/javascript/register.js";
+import "monaco-editor/languages/definitions/markdown/register.js";
+import "monaco-editor/languages/definitions/sql/register.js";
+import "monaco-editor/languages/definitions/xml/register.js";
+import "monaco-editor/languages/definitions/yaml/register.js";
+import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
+import JsonWorker from "monaco-editor/language/json/json.worker.js?worker";
+import EditorSkeleton from "./EditorSkeleton";
+import { isLightTheme, useStore } from "../lib/store";
+// Workers and editor are bundled locally: the desktop app never needs a CDN.
+self.MonacoEnvironment = {
+  getWorker: (_id: string, label: string) =>
+    label === "json" ? new JsonWorker() : new EditorWorker(),
+};
+loader.config({ monaco });
+const editorTheme = "rivet";
+
+export default function CodeEditor({
+  value,
+  label,
+  onChange,
+  readOnly = false,
+  language = "json",
+}: {
+  value: string;
+  label: string;
+  onChange?: (value: string) => void;
+  readOnly?: boolean;
+  language?: string;
+}) {
+  const theme = useStore((s) => s.theme);
+  const accent = useStore((s) => s.preferences.accent);
+  const customPalette = useStore((s) => s.preferences.palette);
+  const fontSize = useStore((s) => s.preferences.fontSize);
+  useEffect(() => {
+    void document.fonts.load('13px Poppins').then(() => monaco.editor.remeasureFonts()).catch(() => {});
+  }, []);
+  useEffect(() => {
+    const palette = getComputedStyle(document.documentElement);
+    const color = (token: string) => palette.getPropertyValue(token).trim();
+    monaco.editor.defineTheme(editorTheme, {
+      base: isLightTheme(theme, customPalette?.scheme) ? "vs" : "vs-dark",
+      inherit: false,
+      rules: Object.entries({
+        "": "--text",
+        comment: "--muted",
+        string: "--syntax-string",
+        "string.value": "--syntax-string",
+        "string.key": "--syntax-key",
+        "attribute.name": "--syntax-key",
+        "attribute.value": "--syntax-string",
+        number: "--syntax-number",
+        keyword: "--syntax-keyword",
+        constant: "--syntax-keyword",
+        tag: "--syntax-keyword",
+        type: "--syntax-key",
+        delimiter: "--muted",
+        operator: "--syntax-keyword",
+        invalid: "--danger",
+      }).map(([token, variable]) => ({ token, foreground: color(variable).slice(1) })),
+      colors: {
+        "editor.background": color("--input"),
+        "editor.foreground": color("--text"),
+        "editorLineNumber.foreground": color("--muted"),
+        "editorLineNumber.activeForeground": color("--text"),
+        "editorCursor.foreground": color("--accent"),
+        "editor.selectionBackground": `${color("--accent")}46`,
+        "editor.inactiveSelectionBackground": `${color("--accent")}28`,
+        "editorWidget.background": color("--panel"),
+        "editorWidget.foreground": color("--text"),
+        "editorWidget.border": color("--line"),
+        "scrollbarSlider.background": `${color("--muted")}55`,
+        "scrollbarSlider.hoverBackground": `${color("--muted")}88`,
+        "scrollbarSlider.activeBackground": `${color("--accent")}99`,
+        "editorError.foreground": color("--danger"),
+      },
+    });
+    monaco.editor.setTheme(editorTheme);
+  }, [theme, accent, customPalette]);
+
+  return (
+    <Editor
+      height="100%"
+      language={language}
+      theme={editorTheme}
+      value={value}
+      onChange={(v) => onChange?.(v || "")}
+      loading={<EditorSkeleton />}
+      options={{
+        readOnly,
+        ariaLabel: label,
+        scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+        minimap: { enabled: false },
+        fontSize,
+        fontFamily: "Poppins, Consolas, monospace",
+        lineHeight: Math.round(fontSize * 1.6),
+        padding: { top: 18, bottom: 18 },
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        wordWrap: "on",
+        renderLineHighlight: "none",
+        overviewRulerLanes: 0,
+        hideCursorInOverviewRuler: true,
+        folding: true,
+        tabSize: 2,
+        contextmenu: false,
+      }}
+    />
+  );
+}

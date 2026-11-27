@@ -1,0 +1,1067 @@
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useTranslation } from "react-i18next";
+import * as Dialog from "@radix-ui/react-dialog";
+import { isTauri } from "./lib/bridge";
+import {
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  ArrowUpRight,
+  Braces,
+  Code2,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Circle,
+  Clock3,
+  Copy,
+  FolderClosed,
+  Globe2,
+  Layers3,
+  LoaderCircle,
+  Moon,
+  Menu,
+  Plus,
+  Search,
+  Send,
+  Settings2,
+  CircleHelp,
+  Maximize2,
+  Minimize2,
+  PanelLeftClose,
+  Sun,
+  Trash2,
+  X,
+} from "lucide-react";
+import { isLightTheme, useStore } from "./lib/store";
+import {
+  methods,
+  newRequest,
+  pair,
+  prepareRequest,
+  mergeVariables,
+  type ApiResponse,
+  type Request,
+} from "./lib/models";
+import { executeRequest, TransportError } from "./lib/transport";
+import { bodyLanguage } from "./lib/body-language";
+import TlsEditor from "./components/TlsEditor";
+import PairEditor from "./components/PairEditor";
+import RequestPreview from "./components/RequestPreview";
+import EnvironmentManager from "./components/EnvironmentManager";
+import Preferences from "./components/Preferences";
+import PanelDivider from "./components/PanelDivider";
+import ResponseCompare from "./components/ResponseCompare";
+import JsonPreview from "./components/JsonPreview";
+import { parseJson, stringifyJson } from "./lib/json-data";
+import { defaultPalette, paletteTokens } from "./lib/profile";
+import TransferPanel from "./components/TransferPanel";
+import ProfilePanel from "./components/ProfilePanel";
+import EditorSkeleton from "./components/EditorSkeleton";
+const CodeEditor = lazy(() => import("./components/CodeEditor"));
+type Section = "params" | "headers" | "body" | "auth" | "tls";
+export default function App() {
+  const store = useStore();
+  const { t, i18n } = useTranslation();
+  const activeProfile = store.profiles.find((profile) => profile.id === store.activeProfileId);
+  const lightTheme = isLightTheme(store.theme, store.preferences.palette?.scheme);
+  const initials = activeProfile?.name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toLocaleUpperCase() ?? "R";
+  const request = store.requests.find((r) => r.id === store.activeId);
+  const environment = store.environments.find(
+    (e) => e.id === store.environmentId,
+  )!;
+  const [navigation, setNavigation] = useState<"collections" | "history">(
+    "collections",
+  );
+  const [search, setSearch] = useState("");
+  const [section, setSection] = useState<Section>("params");
+  const [responses, setResponses] = useState<Record<string, ApiResponse>>({});
+  const [baselines, setBaselines] = useState<Record<string, ApiResponse>>({});
+  const response = responses[store.activeId];
+  const [selectedResponseTab, setResponseTab] = useState<"pretty" | "raw" | "headers" | "jsonPreview">(
+    "pretty",
+  );
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mapping, setMapping] = useState({ name: "", value: "", path: "", invalid: false });
+  const [modal, setModal] = useState<
+    "settings" | "environment" | "transfer" | "requestPreview" | "help" | "profiles" | "map" | null
+  >(null);
+  const [copied, setCopied] = useState(false);
+  const tabStrip = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const strip = tabStrip.current;
+    const active = strip?.querySelector(".request-tab.active");
+    if (!strip || !active) return;
+    const bounds = strip.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+    else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+  }, [store.activeId, store.openIds]);
+  const controller = useRef<AbortController | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [expandedPanel, setExpandedPanel] = useState<"request" | "response" | null>(null);
+  const [roomForColumns, setRoomForColumns] = useState(false);
+  const uiFontSize = store.preferences.fontSize;
+  useEffect(() => {
+    const breakpoint = window.matchMedia(`(min-width: ${Math.round(1150 * uiFontSize / 13)}px)`);
+    const updateColumns = () => setRoomForColumns(breakpoint.matches);
+    updateColumns();
+    breakpoint.addEventListener("change", updateColumns);
+    return () => breakpoint.removeEventListener("change", updateColumns);
+  }, [uiFontSize]);
+  const columns = roomForColumns && store.preferences.layout === "columns";
+  const sidebar = useRef<HTMLElement>(null);
+  const sidebarOpener = useRef<HTMLElement>(null);
+  const workspace = useRef<HTMLElement>(null);
+  const modalOpener = useRef<HTMLElement>(null);
+  const mobileSidebar = () => window.matchMedia("(max-width: 800px)").matches;
+  const openSidebar = (opener: HTMLElement) => {
+    if (!mobileSidebar()) return;
+    sidebarOpener.current = opener;
+    setSidebarOpen(true);
+  };
+  const closeSidebar = (focusWorkspace = false) => {
+    setSidebarOpen(false);
+    requestAnimationFrame(() => (focusWorkspace ? workspace.current : sidebarOpener.current)?.focus());
+  };
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    sidebar.current?.querySelector("input")?.focus();
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      setSidebarOpen(false);
+      requestAnimationFrame(() => sidebarOpener.current?.focus());
+    };
+    const breakpoint = window.matchMedia("(max-width: 800px)");
+    const onResize = () => { if (!breakpoint.matches) setSidebarOpen(false); };
+    window.addEventListener("keydown", onEscape);
+    breakpoint.addEventListener("change", onResize);
+    return () => {
+      window.removeEventListener("keydown", onEscape);
+      breakpoint.removeEventListener("change", onResize);
+    };
+  }, [sidebarOpen]);
+  const update = (patch: Partial<Request>) => {
+    if (request) store.update(request.id, patch);
+  };
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = lightTheme ? "light" : "dark";
+    document.documentElement.dataset.palette = store.theme;
+    document.documentElement.dataset.accent = store.preferences.accent;
+    document.documentElement.dataset.density = store.preferences.density;
+    document.documentElement.dataset.fontSize = String(store.preferences.fontSize);
+    const style = document.documentElement.style;
+    for (const token of paletteTokens) {
+      if (store.theme === "custom") style.setProperty(`--${token}`, (store.preferences.palette ?? defaultPalette).colors[token]);
+      else style.removeProperty(`--${token}`);
+    }
+  }, [store.theme, store.preferences, lightTheme]);
+  useEffect(() => {
+    void i18n.changeLanguage(store.language);
+    document.documentElement.lang = store.language;
+  }, [store.language, i18n]);
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(""), 3500);
+    return () => clearTimeout(id);
+  }, [notice]);
+  async function send() {
+    if (!request || pending) return;
+    const snapshot = structuredClone(request);
+    const abort = new AbortController();
+    controller.current = abort;
+    setError("");
+    setPending(snapshot.id);
+    try {
+      const result = await executeRequest(
+        prepareRequest(
+          snapshot,
+          mergeVariables(
+            store.globalVariables,
+            environment.variables,
+            store.localVariables,
+          ),
+          store.preferences.timeoutMs,
+        ),
+        abort.signal,
+      );
+      if (abort.signal.aborted) return;
+      setResponses((r) => ({ ...r, [snapshot.id]: result }));
+      store.record({
+        id: crypto.randomUUID(),
+        request: snapshot,
+        response: result,
+        at: new Date().toISOString(),
+      });
+    } catch (e) {
+      if (!abort.signal.aborted)
+        setError(e instanceof TransportError ? t(e.messageKey) : e instanceof Error ? e.message : String(e));
+    } finally {
+      setPending(null);
+      controller.current = null;
+    }
+  }
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || e.isComposing || modal) return;
+      if (e.key === "F1") {
+        e.preventDefault();
+        setModal("help");
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setNavigation("collections");
+        setSidebarCollapsed(false);
+        if (mobileSidebar() && !sidebarOpen && document.activeElement instanceof HTMLElement)
+          openSidebar(document.activeElement);
+        else requestAnimationFrame(() => sidebar.current?.querySelector("input")?.focus());
+        return;
+      }
+      if (sidebarOpen) return;
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        void send();
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  });
+  function openExample(method: "GET" | "POST") {
+    const post = method === "POST";
+    const example = {
+      ...newRequest(),
+      method,
+      url: `https://jsonplaceholder.typicode.com/posts${post ? "" : "/1"}`,
+      name: t(post ? "helpExamplePost" : "helpExampleGet"),
+      collection: t("helpExamples"),
+      headers: post ? [pair("Content-Type", "application/json")] : [],
+      body: post ? JSON.stringify({ title: "Hello from Rivet", userId: 1 }, null, 2) : "",
+    };
+    store.importRequests([example]);
+    store.open(example.id);
+    setError("");
+    setSection(post ? "body" : "params");
+    setModal(null);
+  }
+  let responseBody = response?.body || "";
+  const responseLanguage = bodyLanguage(response?.headers.find(([name]) => name.toLowerCase() === "content-type")?.[1], responseBody);
+  const json = useMemo(() => {
+    const body = response?.body;
+    if (!body || (responseLanguage !== "json" && !/^\s*[\[{]/.test(body))) return undefined;
+    try { return { value: parseJson(body) }; }
+    catch { return undefined; }
+  }, [response?.body, responseLanguage]);
+  const responseTab = selectedResponseTab === "jsonPreview" && !json ? "pretty" : selectedResponseTab;
+  const requestContentType = request?.headers.find(({ enabled, key }) => enabled && key.trim().toLowerCase() === "content-type")?.value;
+  const requestLanguage = bodyLanguage(requestContentType, request?.body || "{");
+  if (responseTab === "pretty" && responseLanguage === "json" && json) {
+    responseBody = stringifyJson(json.value, 2);
+  }
+  async function copyResponseText(text: string, wholeResponse = false) {
+    try {
+      await navigator.clipboard.writeText(text);
+      if (wholeResponse) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      } else setNotice(t("copied"));
+    } catch {
+      setNotice(t("clipboardUnavailable"));
+    }
+  }
+  const groups = [...new Set(store.requests.map((r) => r.collection))];
+  return (
+    <div className={`app-shell ${sidebarOpen ? "sidebar-open" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+      <a className="skip-link" href="#request-workspace" onClick={(event) => {
+        event.preventDefault();
+        closeSidebar(true);
+      }}>{t("skipWorkspace")}</a>
+      {sidebarOpen && (
+        <button
+          className="sidebar-scrim"
+          aria-label={t("close")}
+          tabIndex={-1}
+          onClick={() => closeSidebar()}
+        />
+      )}
+      <nav className="rail" aria-label={t("workspaceNavigation")}>
+        <div className="brand-mark">
+          <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d="M7 4h11a7 7 0 0 1 2 14l6 10h-6l-6-10h-2v10H7V4zm5 5v4h6a2 2 0 0 0 0-4h-6z"/><circle cx="27" cy="6" r="2" fill="currentColor"/></svg>
+        </div>
+        <button
+          className={
+            navigation === "collections" ? "rail-button active" : "rail-button"
+          }
+          aria-label={t("collections")}
+          aria-pressed={navigation === "collections"}
+          onClick={(event) => {
+            setNavigation("collections");
+            setSidebarCollapsed(false);
+            openSidebar(event.currentTarget);
+          }}
+        >
+          <Layers3 size={21} />
+        </button>
+        <button
+          className={
+            navigation === "history" ? "rail-button active" : "rail-button"
+          }
+          aria-label={t("history")}
+          aria-pressed={navigation === "history"}
+          onClick={(event) => {
+            setNavigation("history");
+            setSidebarCollapsed(false);
+            openSidebar(event.currentTarget);
+          }}
+        >
+          <Clock3 size={21} />
+        </button>
+        <div className="rail-spacer" />
+        <button
+          className="rail-button"
+          aria-label={t("theme")}
+          onClick={() =>
+            store.setTheme(lightTheme ? "dark" : "light")
+          }
+        >
+          {!lightTheme ? <Sun size={20} /> : <Moon size={20} />}
+        </button>
+        <button
+          className="rail-button"
+          aria-label={t("settings")}
+          onClick={() => setModal("settings")}
+        >
+          <Settings2 size={20} />
+        </button>
+        <button className="avatar" type="button" title={activeProfile?.name ?? t("profiles")}
+          aria-label={activeProfile ? `${t("profiles")}: ${activeProfile.name}` : t("profiles")}
+          onClick={() => setModal("profiles")}>{initials}</button>
+      </nav>
+      <aside className="sidebar" id="request-sidebar" ref={sidebar} aria-label={t(navigation)}>
+        <div className="wordmark">
+          rivet<span className="version-badge">BETA</span>
+        </div>
+        <div className="workspace-label">
+          <span className="workspace-icon">R</span>
+          <div>
+            <strong>{t("workspace")}</strong>
+            <small>{t("local")}</small>
+          </div>
+          <ChevronDown size={14} />
+        </div>
+        <div className="sidebar-title">
+          <span>{t(navigation)}</span>
+          <button className="icon-button sidebar-collapse" aria-label={t("collapseSidebar")} title={t("collapseSidebar")}
+            onClick={() => {
+              setSidebarCollapsed(true);
+              document.querySelector<HTMLElement>(".rail-button.active")?.focus();
+            }}><PanelLeftClose size={16} /></button>
+          <button
+            className="icon-button"
+            aria-label={t("newRequest")}
+            onClick={store.add}
+          >
+            <Plus size={17} />
+          </button>
+        </div>
+        <label className="search">
+          <Search size={14} />
+          <input
+            aria-keyshortcuts="Control+K Meta+K"
+            aria-label={t("search")}
+            placeholder={t("search")}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
+        <div className="request-tree">
+          {navigation === "collections" ? (
+            groups.map((group) => {
+              const requests = store.requests.filter(
+                (r) =>
+                  r.collection === group &&
+                  `${r.name} ${r.url}`
+                    .toLowerCase()
+                    .includes(search.toLowerCase()),
+              );
+              return (
+                requests.length > 0 && (
+                  <div className="collection" key={group}>
+                    <div className="collection-title">
+                      <ChevronDown size={13} />
+                      <FolderClosed size={15} />
+                      <span>{group}</span>
+                      <small>{requests.length}</small>
+                    </div>
+                    {requests.map((r) => (
+                      <button
+                        key={r.id}
+                        className={`request-item ${r.id === store.activeId ? "selected" : ""}`}
+                        aria-current={r.id === store.activeId ? "true" : undefined}
+                        onClick={() => {
+                          store.open(r.id);
+                          setError("");
+                          if (sidebarOpen) closeSidebar(true);
+                        }}
+                      >
+                        <span
+                          className={`method-label ${r.method.toLowerCase()}`}
+                        >
+                          {r.method}
+                        </span>
+                        <span>{r.name || t("untitled")}</span>
+                      </button>
+                    ))}
+                  </div>
+                )
+              );
+            })
+          ) : (
+            <>
+              <button
+                className="text-button history-clear"
+                onClick={store.clearHistory}
+              >
+                <Trash2 size={13} />
+                {t("clear")}
+              </button>
+              {store.history.length === 0 && (
+                <p className="muted small">{t("emptyHistory")}</p>
+              )}
+              {store.history
+                .filter((h) =>
+                  `${h.request.name} ${h.request.url}`
+                    .toLowerCase()
+                    .includes(search.toLowerCase()),
+                )
+                .map((h) => (
+                  <button
+                    className="history-item"
+                    key={h.id}
+                    onClick={() => {
+                      const existing = store.requests.find(
+                        (r) => r.id === h.request.id,
+                      );
+                      if (existing) store.open(existing.id);
+                      else {
+                        const restored = {
+                          ...h.request,
+                          id: crypto.randomUUID(),
+                        };
+                        store.importRequests([restored]);
+                        store.open(restored.id);
+                        setResponses((r) => ({
+                          ...r,
+                          [restored.id]: h.response,
+                        }));
+                      }
+                      setResponses((r) => ({
+                        ...r,
+                        [h.request.id]: h.response,
+                      }));
+                    }}
+                  >
+                    <span
+                      className={`method-label ${h.request.method.toLowerCase()}`}
+                    >
+                      {h.request.method}
+                    </span>
+                    <span>
+                      {h.request.name || h.request.url}
+                      <small>
+                        {new Date(h.at).toLocaleTimeString(store.language)} ·{" "}
+                        {h.response.status}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+            </>
+          )}
+          {navigation === "collections" &&
+            !store.requests.some((r) =>
+              `${r.name} ${r.url}`.toLowerCase().includes(search.toLowerCase()),
+            ) && <p className="muted small">{t("noResults")}</p>}
+        </div>
+        <button className="new-request" onClick={store.add}>
+          <Plus size={16} />
+          {t("newRequest")}
+        </button>
+        {(!store.profilePromptDismissed || activeProfile) && <div className="sidebar-profile">
+          <button className="text-button" onClick={() => setModal("profiles")}>{activeProfile?.name ?? t("profilePrompt")}</button>
+          {!activeProfile && <button className="icon-button" aria-label={t("close")} onClick={store.dismissProfilePrompt}><X size={14} /></button>}
+        </div>}
+        <div className="sidebar-footer">
+          <span className="online-dot" />
+          {t("privacy")}
+        </div>
+      </aside>
+      <main id="request-workspace" tabIndex={-1} ref={workspace} inert={sidebarOpen}>
+        <header className="topbar">
+          <button
+            className="icon-button mobile-menu"
+            aria-label={t("collections")}
+            aria-expanded={sidebarOpen}
+            aria-controls="request-sidebar"
+            onClick={(event) => openSidebar(event.currentTarget)}
+          >
+            <Menu size={18} />
+          </button>
+          <div className="breadcrumb">
+            {t("workspace")}
+            <ChevronRight size={13} />
+            {request && (
+              <input
+                className="breadcrumb-collection"
+                aria-label={t("collectionName")}
+                value={request.collection}
+                onChange={(e) => update({ collection: e.target.value })}
+              />
+            )}
+          </div>
+          <div className="topbar-actions">
+            <button
+              className="environment-button"
+              onClick={() => setModal("environment")}
+            >
+              <span className="online-dot" />
+              {environment.name}
+              <ChevronDown size={13} />
+            </button>
+            <span className="divider" />
+            <button
+              className="icon-button"
+              title={t("import")}
+              aria-label={t("import")}
+              onClick={() => setModal("transfer")}
+            >
+              <ArrowDownToLine size={16} />
+            </button>
+            <button
+              className="icon-button"
+              title={t("export")}
+              aria-label={t("export")}
+              onClick={() => setModal("transfer")}
+            >
+              <ArrowUpFromLine size={16} />
+            </button>
+          </div>
+        </header>
+        <div className="tabs">
+          <div className="tab-strip" ref={tabStrip} onWheel={(event) => {
+            if (!event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+              const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? event.currentTarget.clientWidth : 1;
+              event.currentTarget.scrollLeft += event.deltaY * scale;
+            }
+          }}>
+          {store.openIds.map((id) => {
+            const r = store.requests.find((x) => x.id === id);
+            return (
+              r && (
+                <div
+                  className={`request-tab ${id === store.activeId ? "active" : ""}`}
+                  key={id}
+                >
+                  <button
+                    onClick={() => {
+                      store.open(id);
+                      setError("");
+                    }}
+                  >
+                    <span className={`method-label ${r.method.toLowerCase()}`}>
+                      {r.method}
+                    </span>
+                    <span className="tab-label" title={r.name || t("untitled")}>{r.name || t("untitled")}</span>
+                  </button>
+                  <button
+                    className="tab-close"
+                    aria-label={t("close")}
+                    onClick={() => store.close(id)}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              )
+            );
+          })}
+          </div>
+          <button
+            className="icon-button tab-plus"
+            aria-label={t("newRequest")}
+            onClick={store.add}
+          >
+            <Plus size={17} />
+          </button>
+        </div>
+        {request ? (
+          <div className={`workspace layout-${columns ? "columns" : "stacked"}`}
+            data-expanded={expandedPanel ?? undefined}
+            style={{ "--request-share": `${store.preferences.requestShare}%` } as CSSProperties}>
+            <section className="request-panel" id="request-panel" aria-label={t("httpRequest")}>
+              <div className="request-heading">
+                <div>
+                  <span className="eyebrow">{t("httpRequest")}</span>
+                  <input
+                    className="request-name"
+                    aria-label={t("name")}
+                    placeholder={t("untitled")}
+                    value={request.name}
+                    onChange={(e) => update({ name: e.target.value })}
+                  />
+                </div>
+                <button className="icon-button" aria-pressed={expandedPanel === "request"}
+                  aria-label={t(expandedPanel === "request" ? "restorePanels" : "expandRequest")}
+                  title={t(expandedPanel === "request" ? "restorePanels" : "expandRequest")}
+                  onClick={() => setExpandedPanel(expandedPanel === "request" ? null : "request")}>
+                  {expandedPanel === "request" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                </button>
+                <button
+                  className="icon-button"
+                  aria-label={t("requestPreview")}
+                  title={t("requestPreview")}
+                  onClick={() => setModal("requestPreview")}
+                >
+                  <Code2 size={17} />
+                </button>
+                <button
+                  className="icon-button"
+                  aria-label={t("delete")}
+                  onClick={() => {
+                    store.remove(request.id);
+                    setError("");
+                  }}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
+              <div className="url-bar">
+                <select
+                  aria-label="HTTP method"
+                  className={`method-select ${request.method.toLowerCase()}`}
+                  value={request.method}
+                  onChange={(e) =>
+                    update({ method: e.target.value as Request["method"] })
+                  }
+                >
+                  {methods.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+                <input
+                  aria-label="URL"
+                  placeholder="https://api.example.com/v1/resource"
+                  value={request.url}
+                  onChange={(e) => update({ url: e.target.value })}
+                  spellCheck={false}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void send();
+                  }}
+                />
+                <button
+                  className="send-button"
+                  aria-keyshortcuts={pending ? undefined : "Control+Enter Meta+Enter"}
+                  disabled={!!pending && pending !== request.id}
+                  onClick={() =>
+                    pending ? controller.current?.abort() : void send()
+                  }
+                >
+                  {pending === request.id ? (
+                    <>
+                      <LoaderCircle size={15} className="spin" />
+                      {t("cancel")}
+                    </>
+                  ) : (
+                    <>
+                      {t("send")}
+                      <ArrowUpRight size={17} />
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="section-tabs">
+                {(["params", "headers", "body", "auth", "tls"] as const).map((s) => (
+                  <button
+                    className={section === s ? "active" : ""}
+                    aria-pressed={section === s}
+                    key={s}
+                    onClick={() => setSection(s)}
+                  >
+                    {t(s)}
+                    {(s === "params" || s === "headers") && (
+                      <span>
+                        {request[s].filter((p) => p.enabled && p.key).length}
+                      </span>
+                    )}
+                    {s === "auth" && request.auth !== "none" && (
+                      <span className="auth-dot" />
+                    )}
+                  </button>
+                ))}
+                <div className="section-spacer" />
+                <span className="autosaved">
+                  <Check size={12} />
+                  {t("saved")}
+                </span>
+              </div>
+              <div className="request-content">
+                {(section === "params" || section === "headers") && (
+                  <PairEditor
+                    rows={request[section]}
+                    onChange={(rows) => update({ [section]: rows })}
+                  />
+                )}{" "}
+                {section === "body" && (
+                  <div className="body-editor">
+                    <div className="editor-toolbar">
+                      <span>
+                        {requestLanguage === "plaintext" ? t("plainText") : requestLanguage.toUpperCase()} <Braces size={13} />
+                      </span>
+                      {requestLanguage === "json" && <button
+                        className="text-button"
+                        onClick={() => {
+                          try {
+                            update({
+                              body: JSON.stringify(
+                                JSON.parse(request.body),
+                                null,
+                                2,
+                              ),
+                            });
+                          } catch {
+                            setNotice(t("invalidJson"));
+                          }
+                        }}
+                      >
+                        {t("format")}
+                      </button>}
+                    </div>
+                    <Suspense fallback={<EditorSkeleton />}>
+                      <CodeEditor
+                        label={t("requestBodyEditor")}
+                        language={requestLanguage}
+                        value={request.body}
+                        onChange={(body) => update({ body })}
+                      />
+                    </Suspense>
+                  </div>
+                )}
+                {section === "tls" && (
+                  <TlsEditor key={request.id} value={request.caCertificatePem ?? ""} onChange={(caCertificatePem) => update({ caCertificatePem })} />
+                )}
+                {section === "auth" && (
+                  <div className="auth-panel">
+                    <label>
+                      {t("auth")}
+                      <select
+                        value={request.auth}
+                        onChange={(e) =>
+                          update({ auth: e.target.value as Request["auth"] })
+                        }
+                      >
+                        <option value="none">{t("none")}</option>
+                        <option value="bearer">Bearer token</option>
+                        <option value="basic">Basic auth</option>
+                      </select>
+                    </label>
+                    {request.auth === "bearer" && (
+                      <label>
+                        {t("token")}
+                        <input
+                          type="password"
+                          value={request.token}
+                          onChange={(e) => update({ token: e.target.value })}
+                        />
+                      </label>
+                    )}
+                    {request.auth === "basic" && (
+                      <>
+                        <label>
+                          {t("username")}
+                          <input
+                            value={request.username}
+                            onChange={(e) =>
+                              update({ username: e.target.value })
+                            }
+                          />
+                        </label>
+                        <label>
+                          {t("password")}
+                          <input
+                            type="password"
+                            value={request.password}
+                            onChange={(e) =>
+                              update({ password: e.target.value })
+                            }
+                          />
+                        </label>
+                      </>
+                    )}
+                    <p className="muted small">{t("authHint")}</p>
+                  </div>
+                )}
+              </div>
+            </section>
+            {!expandedPanel && <PanelDivider columns={columns} value={store.preferences.requestShare}
+              onChange={(requestShare) => store.configure({ requestShare })} />}
+            <section className="response-panel" aria-label={t("response")}>
+              <div className="response-heading">
+                <div>
+                  <span className="response-label">{t("response")}</span>
+                  {response && (
+                    <>
+                      <span
+                        className={`status-badge ${response.status >= 400 ? "failure" : ""}`}
+                      >
+                        {response.status} {response.statusText}
+                      </span>
+                      <span className="response-stat">
+                        <Clock3 size={12} />
+                        {response.durationMs} ms
+                      </span>
+                      <span className="response-stat">
+                        {(response.size / 1024).toFixed(2)} KB
+                      </span>
+                    </>
+                  )}
+                </div>
+                <div>
+                  {response && (
+                    <button
+                      className="icon-button"
+                      aria-label={t("clearResponse")}
+                      onClick={() =>
+                        setResponses((s) => {
+                          const next = { ...s };
+                          delete next[request.id];
+                          return next;
+                        })
+                      }
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
+                  <button className="icon-button" aria-pressed={expandedPanel === "response"}
+                    aria-label={t(expandedPanel === "response" ? "restorePanels" : "expandResponse")}
+                    title={t(expandedPanel === "response" ? "restorePanels" : "expandResponse")}
+                    onClick={() => setExpandedPanel(expandedPanel === "response" ? null : "response")}>
+                    {expandedPanel === "response" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                  </button>
+                </div>
+              </div>
+              {error && (
+                <div role="alert" className="error-banner">
+                  <strong>{t("error")}</strong>
+                  <span>{error}</span>
+                </div>
+              )}
+              {pending === request.id ? (
+                <div className="response-loading">
+                  <h2 role="status">{t("sending")}</h2>
+                  <EditorSkeleton />
+                  <button
+                    className="text-button"
+                    onClick={() => controller.current?.abort()}
+                  >
+                    {t("cancel")}
+                  </button>
+                </div>
+              ) : response ? (
+                <>
+                  <div className="response-toolbar">
+                    <div className="segmented">
+                      {(["pretty", "jsonPreview", "raw", "headers"] as const).filter((s) => s !== "jsonPreview" || json).map((s) => (
+                        <button
+                          className={responseTab === s ? "active" : ""}
+                          aria-pressed={responseTab === s}
+                          key={s}
+                          onClick={() => setResponseTab(s)}
+                        >
+                          {t(s === "headers" ? "responseHeaders" : s)}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      className="text-button"
+                      onClick={() => void copyResponseText(response.body, true)}
+                    >
+                      {copied ? <Check size={13} /> : <Copy size={13} />}{" "}
+                      {t(copied ? "copied" : "copy")}
+                    </button>
+                  </div>
+                  <ResponseCompare
+                    key={request.id}
+                    response={response}
+                    baseline={baselines[request.id] ?? null}
+                    setBaseline={(value) =>
+                      setBaselines((previous) => {
+                        const next = { ...previous };
+                        if (value) next[request.id] = value;
+                        else delete next[request.id];
+                        return next;
+                      })
+                    }
+                  />
+                  <div className="response-content">
+                    {responseTab === "headers" ? (
+                      <div className="response-headers">
+                        {response.headers.map(([k, v], i) => (
+                          <div key={`${k}-${i}`}>
+                            <strong>{k}</strong>
+                            <span>{v}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : responseTab === "jsonPreview" && json ? (
+                      <JsonPreview key={request.id} value={json.value} onCopy={(text) => void copyResponseText(text)}
+                        onMap={(value, path, key) => {
+                          setMapping({ value, path, name: (key ?? "response").replace(/[^\w-]/g, "_"), invalid: false });
+                          setModal("map");
+                        }} />
+                    ) : responseBody ? (
+                      <Suspense fallback={<EditorSkeleton />}>
+                        <CodeEditor
+                          label={t("responseBodyEditor")}
+                          readOnly
+                          value={responseBody}
+                          language={responseLanguage}
+                        />
+                      </Suspense>
+                    ) : (
+                      <p className="muted">{t("noBody")}</p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <div className="empty-state">
+                  <div className="orbit">
+                    <span />
+                    <div className="empty-icon">
+                      <Send size={27} />
+                    </div>
+                  </div>
+                  <h2>{t("emptyTitle")}</h2>
+                  <p>{t("emptyText")}</p>
+                  <span className="keyboard-hint">
+                    <kbd>Ctrl</kbd>
+                    <span>+</span>
+                    <kbd>↵</kbd>
+                  </span>
+                </div>
+              )}
+            </section>
+          </div>
+        ) : (
+          <div className="empty-state">
+            <div className="empty-icon">
+              <Layers3 size={30} />
+            </div>
+            <h2>{t("noRequest")}</h2>
+            <button className="send-button" onClick={store.add}>
+              <Plus size={15} />
+              {t("newRequest")}
+            </button>
+          </div>
+        )}
+        <footer className="statusbar">
+          <span>
+            <Circle size={7} fill="currentColor" />
+            {pending ? t("sending") : t("ready")}
+          </span>
+          <span>{isTauri() ? t("desktop") : t("browser")}</span>
+          <button className="text-button workspace-help" onClick={() => setModal("help")} aria-keyshortcuts="F1">
+            <CircleHelp size={14} aria-hidden="true" />{t("helpTitle")}
+          </button>
+        </footer>
+      </main>
+      <Dialog.Root
+        open={!!modal}
+        onOpenChange={(open) => {
+          if (!open) setModal(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="modal-overlay" />
+          <Dialog.Content className="modal"
+            onOpenAutoFocus={() => { modalOpener.current = document.activeElement as HTMLElement | null; }}
+            onCloseAutoFocus={(event) => {
+              if (!modalOpener.current?.isConnected) return;
+              event.preventDefault();
+              modalOpener.current.focus();
+            }}>
+            <div className="modal-heading">
+              <Dialog.Title>
+                {t(
+                  modal === "environment"
+                    ? "variables"
+                    : modal === "requestPreview"
+                      ? "requestPreview"
+                      : modal === "transfer"
+                        ? "transfer"
+                        : modal === "help" ? "helpTitle" : modal === "profiles" ? "profiles" : modal === "map" ? "mapTitle" : "settings",
+                )}
+              </Dialog.Title>
+              <Dialog.Close className="icon-button" aria-label={t("close")}>
+                <X size={18} />
+              </Dialog.Close>
+            </div>
+            <Dialog.Description className="muted small">
+              {modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
+            </Dialog.Description>
+            {modal === "settings" ? (
+              <Preferences />
+            ) : modal === "map" ? (
+              <form className="profile-panel" onSubmit={(event) => {
+                event.preventDefault();
+                const name = mapping.name.trim();
+                if (!/^[\w-]+$/.test(name) || store.localVariables.some((entry) => entry.key === name)) {
+                  setMapping({ ...mapping, invalid: true });
+                  return;
+                }
+                store.setLocals([...store.localVariables, pair(name, mapping.value)]);
+                setModal(null);
+                setNotice(t("mapSaved", { name }));
+              }}>
+                <label>{t("mapName")}<input value={mapping.name} aria-invalid={mapping.invalid}
+                  onChange={(event) => setMapping({ ...mapping, name: event.target.value, invalid: false })} /></label>
+                {mapping.invalid && <p role="alert">{t("mapInvalid")}</p>}
+                <button type="submit" className="text-button">{t("mapSave")}</button>
+              </form>
+            ) : modal === "profiles" ? (
+              <ProfilePanel />
+            ) : modal === "environment" ? (
+              <EnvironmentManager />
+            ) : modal === "requestPreview" ? (
+              <RequestPreview />
+            ) : modal === "help" ? (
+              <div className="workspace-guide">
+                <h3>{t("helpExamples")}</h3>
+                <p>{t("helpSteps")}</p>
+                <div className="example-actions">
+                  <button className="text-button" onClick={() => openExample("GET")}>{t("helpExampleGet")}</button>
+                  <button className="text-button" onClick={() => openExample("POST")}>{t("helpExamplePost")}</button>
+                </div>
+                <h3>{t("helpShortcuts")}</h3>
+                <dl>
+                  <div><dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></dt><dd>{t("helpSend")}</dd></div>
+                  <div><dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>K</kbd></dt><dd>{t("helpSearch")}</dd></div>
+                  <div><dt><kbd>F1</kbd></dt><dd>{t("helpTitle")}</dd></div>
+                  <div><dt><kbd>Esc</kbd></dt><dd>{t("helpEscape")}</dd></div>
+                </dl>
+              </div>
+            ) : (
+              <TransferPanel />
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+      {notice && (
+        <div className="toast">
+          <div role="status"><CircleHelp size={15} aria-hidden="true" />{notice}</div>
+          <button type="button" className="icon-button" aria-label={t("close")} onClick={() => setNotice("")}><X size={14} /></button>
+        </div>
+      )}
+    </div>
+  );
+}

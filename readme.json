@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "name": "Rivet",
+  "theme": "ocean",
+  "documents": [
+    {
+      "file": "README.md",
+      "language": "en",
+      "eyebrow": "LOCAL DESKTOP API WORKSPACE",
+      "tagline": "Build, send, and inspect HTTP requests from one workspace.",
+      "sections": [
+        {
+          "id": "preview",
+          "title": "Workspace preview",
+          "icon": "layers",
+          "body": "<!-- kit:capabilities -->\n<!-- /kit:capabilities -->\n\n<picture>\n  <source media=\"(prefers-color-scheme: dark)\" srcset=\"docs/screenshots/desktop-dark.png\">\n  <img src=\"docs/screenshots/desktop-light.png\" alt=\"Rivet request editor and response panel\">\n</picture>\n\n<p align=\"center\"><img src=\"docs/screenshots/mobile-dark.png\" width=\"320\" alt=\"Compact Rivet layout with the request editor above the response panel\"></p>"
+        },
+        {
+          "id": "start",
+          "title": "Run locally",
+          "icon": "rocket",
+          "body": "Use Node.js 24, pnpm 12, stable Rust, and the desktop build prerequisites for your platform.\n\n```sh\npnpm install\npnpm run tauri dev\n```\n\nOn Windows, `Launch-Rivet.cmd` opens the local release build. Create it with `pnpm run tauri build --no-bundle`."
+        },
+        {
+          "id": "verify",
+          "title": "Verify changes",
+          "icon": "terminal",
+          "body": "```sh\npnpm run build\npnpm test\npnpm exec playwright install chromium\npnpm run test:e2e\ncargo test --locked --manifest-path src-tauri/Cargo.toml\n```"
+        },
+        {
+          "id": "scope",
+          "title": "Current scope",
+          "icon": "shield",
+          "body": "The desktop client runs HTTP requests. The browser preview is subject to CORS. Open the JSON tree on a valid response to explore objects and arrays, copy individual values or JSONPath, or map a value to a session variable. Collections and preferences are stored locally; history is session-only. Local profiles and custom themes can be imported or exported. See the [workspace guide](docs/WORKSPACE.md) for the response mapper, history, and appearance settings. Press F1 for localized help and example requests. Preferences offers one application-wide font size, custom request timeouts, and a no-timeout mode. Drag the request/response divider or adjust it with the keyboard. Import previews report unsupported modes, and imported scripts never execute. Release installers for Windows, macOS, and Linux are not yet verified. Batch execution and counters are development work, not available from the current interface."
+        },
+        {
+          "id": "installers",
+          "title": "Desktop builds",
+          "icon": "box",
+          "body": "Download the Windows installer or portable ZIP from [GitHub Releases](https://github.com/robgallardof/rivet/releases) once the release build is available. Rivet is free to use and redistribute under the included source-available license. Resale requires written permission. Build a Windows installer locally with the command below.\n\n~~~powershell\npnpm run tauri build --bundles nsis\n~~~"
+        }
+      ]
+    }
+  ],
+  "kit": "docs/readme-kit.json"
+}

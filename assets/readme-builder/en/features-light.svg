@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="460" viewBox="0 0 1200 460" role="img" aria-label="Native HTTP: Send requests through Rust with cancellation, timeouts, and response inspection. · Environment control: Switch environments and inspect which scope supplied each variable. · Portable workspaces: Preview imports and export supported Postman, Thunder Client, and Insomnia formats. · A workspace of your own: Use light or dark appearance, English or Spanish, and a layout that fits your window."><title>Native HTTP: Send requests through Rust with cancellation, timeouts, and response inspection. · Environment control: Switch environments and inspect which scope supplied each variable. · Portable workspaces: Preview imports and export supported Postman, Thunder Client, and Insomnia formats. · A workspace of your own: Use light or dark appearance, English or Spanish, and a layout that fits your window.</title><defs><linearGradient id="brand"><stop stop-color="#0284c7"/><stop offset="1" stop-color="#14b8a6"/></linearGradient></defs><style>text{font-family:Inter,Segoe UI,Arial,sans-serif}</style><g transform="translate(0 0)"><rect x="1" y="1" width="387" height="210" rx="16" fill="#ffffff" stroke="#d8e0ef"/><g transform="translate(24 24) scale(1.2)" fill="none" stroke="#0284c7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></g><text x="24" y="88" font-size="20" fill="#111c35" font-weight="700" >Native HTTP</text><text x="24" y="120" font-size="15" fill="#4d6079" font-weight="400" >Send requests through Rust with</text><text x="24" y="142" font-size="15" fill="#4d6079" font-weight="400" >cancellation, timeouts, and response</text><text x="24" y="164" font-size="15" fill="#4d6079" font-weight="400" >inspection.</text></g><g transform="translate(405 0)"><rect x="1" y="1" width="387" height="210" rx="16" fill="#ffffff" stroke="#d8e0ef"/><g transform="translate(24 24) scale(1.2)" fill="none" stroke="#0284c7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5"/></g><text x="24" y="88" font-size="20" fill="#111c35" font-weight="700" >Environment control</text><text x="24" y="120" font-size="15" fill="#4d6079" font-weight="400" >Switch environments and inspect which</text><text x="24" y="142" font-size="15" fill="#4d6079" font-weight="400" >scope supplied each variable.</text></g><g transform="translate(810 0)"><rect x="1" y="1" width="387" height="210" rx="16" fill="#ffffff" stroke="#d8e0ef"/><g transform="translate(24 24) scale(1.2)" fill="none" stroke="#0284c7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14l-4-4m4 4-4 4M19 17H5l4 4m-4-4 4-4"/></g><text x="24" y="88" font-size="20" fill="#111c35" font-weight="700" >Portable workspaces</text><text x="24" y="120" font-size="15" fill="#4d6079" font-weight="400" >Preview imports and export supported</text><text x="24" y="142" font-size="15" fill="#4d6079" font-weight="400" >Postman, Thunder Client, and Insomnia</text><text x="24" y="164" font-size="15" fill="#4d6079" font-weight="400" >formats.</text></g><g transform="translate(0 230)"><rect x="1" y="1" width="387" height="210" rx="16" fill="#ffffff" stroke="#d8e0ef"/><g transform="translate(24 24) scale(1.2)" fill="none" stroke="#0284c7" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><!-- ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+—-
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+ --><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z" />
+  <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+  <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+  <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+  <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+</g><text x="24" y="88" font-size="20" fill="#111c35" font-weight="700" >A workspace of your own</text><text x="24" y="120" font-size="15" fill="#4d6079" font-weight="400" >Use light or dark appearance, English or</text><text x="24" y="142" font-size="15" fill="#4d6079" font-weight="400" >Spanish, and a layout that fits your</text><text x="24" y="164" font-size="15" fill="#4d6079" font-weight="400" >window.</text></g></svg>

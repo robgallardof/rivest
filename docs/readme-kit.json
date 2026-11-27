@@ -1,0 +1,34 @@
+{
+  "assets": "assets/readme-builder/kit",
+  "blocks": [
+    {
+      "id": "capabilities",
+      "cells": [
+        {
+          "title": "Native HTTP",
+          "text": "Send requests through Rust with cancellation, timeouts, and response inspection.",
+          "icon": "terminal"
+        },
+        {
+          "title": "Environment control",
+          "text": "Switch environments and inspect which scope supplied each variable.",
+          "icon": "layers"
+        },
+        {
+          "title": "Portable workspaces",
+          "text": "Preview imports and export supported Postman, Thunder Client, and Insomnia formats.",
+          "icon": "repeat"
+        },
+        {
+          "title": "A workspace of your own",
+          "text": "Use light or dark appearance, English or Spanish, and a layout that fits your window.",
+          "icon": "lucide-palette"
+        }
+      ],
+      "columns": 2,
+      "type": "bento"
+    }
+  ],
+  "version": 1,
+  "theme": "ocean"
+}

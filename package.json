@@ -1,0 +1,37 @@
+{
+  "name": "rivet",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node node_modules/vite/bin/vite.js --host 127.0.0.1",
+    "build": "node node_modules/typescript/bin/tsc -b && node node_modules/vite/bin/vite.js build",
+    "preview": "node node_modules/vite/bin/vite.js preview --host 127.0.0.1",
+    "tauri": "node node_modules/@tauri-apps/cli/tauri.js",
+    "test": "node node_modules/vitest/vitest.mjs run src",
+    "test:e2e": "node node_modules/@playwright/test/cli.js test",
+    "desktop:build": "pnpm run build && cargo build --manifest-path src-tauri/Cargo.toml --features custom-protocol"
+  },
+  "dependencies": {
+    "@monaco-editor/react": "4.7.0",
+    "@radix-ui/react-dialog": "1.1.23",
+    "i18next": "26.5.10",
+    "lucide-react": "0.511.0",
+    "monaco-editor": "0.56.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "react-i18next": "17.1.9",
+    "zod": "4.6.5",
+    "zustand": "5.0.15"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.64.1",
+    "@tauri-apps/cli": "2.12.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.1.1",
+    "typescript": "6.0.3",
+    "vite": "8.3.0",
+    "vitest": "5.0.1"
+  }
+}

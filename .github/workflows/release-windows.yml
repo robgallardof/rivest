@@ -1,0 +1,72 @@
+name: Windows release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '12.21.0'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check release version
+        id: version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tauriVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($version -ne $tauriVersion -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+          $releases = gh release list --json tagName --limit 100 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "needed=$((-not ($releases.tagName -contains "v$version")).ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+      - run: pnpm install --frozen-lockfile
+        if: steps.version.outputs.needed == 'true'
+      - run: pnpm test
+        if: steps.version.outputs.needed == 'true'
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+        if: steps.version.outputs.needed == 'true'
+      - name: Build Windows x64 executable
+        if: steps.version.outputs.needed == 'true'
+        run: pnpm run tauri build --ci --no-bundle
+      - name: Package Windows x64 installer
+        if: steps.version.outputs.needed == 'true'
+        continue-on-error: true
+        run: pnpm run tauri bundle --ci --bundles nsis
+      - name: Publish versioned installer and portable ZIP
+        if: steps.version.outputs.needed == 'true'
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          $output = New-Item -ItemType Directory release-assets
+          $exe = 'src-tauri/target/release/rivet.exe'
+          $installer = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
+          if ($installer.Count -gt 1) { throw 'Expected at most one NSIS installer' }
+          if ($installer.Count -eq 1) { Copy-Item $installer[0].FullName $output }
+          else { Write-Warning 'NSIS packaging failed. This release includes the portable ZIP.' }
+          $zip = Join-Path $output "Rivet-$env:RELEASE_TAG-windows-x64-portable.zip"
+          Compress-Archive -Path $exe, LICENSE, 'public/fonts/Poppins-OFL.txt' -DestinationPath $zip
+          Get-ChildItem $output -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)"
+          } | Set-Content (Join-Path $output SHA256SUMS.txt)
+          $assets = (Get-ChildItem $output -File).FullName
+          gh release create $env:RELEASE_TAG @assets --target $env:GITHUB_SHA --title "Rivet $env:RELEASE_TAG" --generate-notes
+          exit $LASTEXITCODE

@@ -1,0 +1,432 @@
+import { test, expect } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+test.use({ locale: "es-MX", colorScheme: "dark" });
+
+test.beforeEach(async ({ page }) => {
+  await page.route("http://localhost:1420/**", async (route) => {
+    const pathname = new URL(route.request().url()).pathname;
+    const file = path.resolve(
+      "dist",
+      pathname === "/" ? "index.html" : "." + pathname,
+    );
+    if (!file.startsWith(path.resolve("dist") + path.sep)) return route.abort();
+    const type = file.endsWith(".js")
+      ? "application/javascript"
+      : file.endsWith(".css")
+        ? "text/css"
+        : file.endsWith(".html")
+          ? "text/html"
+          : "application/octet-stream";
+    try {
+      await route.fulfill({ body: fs.readFileSync(file), contentType: type });
+    } catch {
+      await route.fulfill({ status: 404, body: "" });
+    }
+  });
+});
+test("sends a request, displays JSON and records history", async ({ page }) => {
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ id: 1, title: "Rivet integration test" }),
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(page.getByText("200 OK")).toBeVisible();
+  await expect(
+    page.getByText("Rivet integration test", { exact: false }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Historial", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: /Get a post/ }).last(),
+  ).toBeVisible();
+});
+test("keeps a pinned response after sending the same request again", async ({ page }) => {
+  let revision = 0;
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({ json: { revision: ++revision } }),
+  );
+  await page.goto("/");
+  const send = page.getByRole("button", { name: "Enviar", exact: true });
+  await send.click();
+  await page.getByRole("button", { name: "Fijar respuesta como referencia" }).click();
+  await send.click();
+  await page.getByRole("button", { name: /1 cambios/ }).click();
+  await expect(page.locator(".diff-row")).toHaveText(/revision.*1.*2/);
+});
+
+test("switches theme and language and persists preferences", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  await page
+    .getByRole("combobox", { name: /Apariencia/ })
+    .selectOption("light");
+  await page.getByRole("combobox", { name: /Idioma/ }).selectOption("en");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(
+    page.getByRole("heading", { name: "Preferences" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Send", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
+test("switches local profiles and transfers only their preferences", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Elige tu nombre" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Nombre" }).fill("Ana Luna");
+  await dialog.getByRole("button", { name: "Crear perfil" }).click();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Perfiles locales: Ana Luna" })).toBeVisible();
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  await page.getByRole("combobox", { name: /Apariencia/ }).selectOption("lavender");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Perfiles locales: Ana Luna" }).click();
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Exportar perfil" }).click();
+  const exported = JSON.parse(fs.readFileSync((await (await download).path())!, "utf8"));
+  expect(exported).toMatchObject({ format: "rivet-profile", profile: { name: "Ana Luna", theme: "lavender" } });
+  expect(Object.keys(exported.profile).sort()).toEqual(["language", "name", "preferences", "theme"]);
+  await dialog.getByRole("textbox", { name: "Nombre" }).fill("Mar Sol");
+  await dialog.getByRole("button", { name: "Crear perfil" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "dark");
+  await dialog.getByRole("combobox", { name: "Perfil activo" }).selectOption({ label: "Ana Luna" });
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "lavender");
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "profile.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ ...exported, profile: { ...exported.profile, name: "Perfil importado", theme: "ocean" } })),
+  });
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "ocean");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Perfiles locales: Perfil importado" })).toBeVisible();
+});
+
+test("applies palette and font size to Monaco on an open response", async ({ page }) => {
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({ json: { title: "Rivet editor preferences" } }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  const editor = page.locator(".monaco-editor");
+  const background = editor.locator(".monaco-editor-background").first();
+  const lines = editor.locator(".view-lines");
+  const jsonKey = lines.getByText('"title"', { exact: true });
+  await expect(background).toHaveCSS("background-color", "rgb(27, 30, 31)");
+  await expect(jsonKey).toHaveCSS("color", "rgb(212, 235, 157)");
+  await expect(lines).toHaveCSS("font-size", "13px");
+
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  const theme = page.getByRole("combobox", { name: /Apariencia/ });
+  await theme.selectOption("midnight");
+  await expect(background).toHaveCSS("background-color", "rgb(25, 38, 57)");
+  await expect(jsonKey).toHaveCSS("color", "rgb(158, 214, 255)");
+  await theme.selectOption("paper");
+  await expect(background).toHaveCSS("background-color", "rgb(255, 253, 247)");
+  await expect(jsonKey).toHaveCSS("color", "rgb(116, 80, 46)");
+  await theme.selectOption("lavender");
+  await expect(background).toHaveCSS("background-color", "rgb(249, 245, 255)");
+  await expect(jsonKey).toHaveCSS("color", "rgb(105, 57, 145)");
+  await expect(lines).toHaveCSS("font-family", /Poppins/);
+  await expect(page.locator("html")).toHaveCSS("font-family", /Poppins/);
+  await theme.selectOption("paper");
+  await page.getByRole("combobox", { name: /Tamaño de letra de la aplicación/ }).selectOption("18");
+  await expect(lines).toHaveCSS("font-size", "18px");
+  await expect(page.locator("html")).toHaveCSS("font-size", "18px");
+  await expect(lines).toHaveCSS("line-height", "29px");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Original", exact: true }).click();
+  await expect(background).toHaveCSS("background-color", "rgb(255, 253, 247)");
+  await expect(lines).toHaveCSS("font-size", "18px");
+});
+
+test("highlights XML in both response views without changing the body", async ({ page }) => {
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({ contentType: "application/atom+xml; charset=utf-8", body: '<entry id="42" />' }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  const lines = page.locator(".response-content .view-lines");
+  await expect(lines.getByText("entry", { exact: true })).toHaveCSS("color", "rgb(173, 202, 236)");
+  await page.getByRole("button", { name: "Original", exact: true }).click();
+  await expect(lines.getByText("entry", { exact: true })).toHaveCSS("color", "rgb(173, 202, 236)");
+});
+
+test("reports syntax errors in a JSON request body", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /Create a post/ }).click();
+  await page.getByRole("button", { name: "Cuerpo", exact: true }).click();
+  const editor = page.locator(".body-editor .monaco-editor");
+  await editor.locator(".view-line").first().click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText('{"broken": }');
+  await expect(editor.locator(".squiggly-error").first()).toBeVisible();
+});
+
+test("expands an API response and copies a value and its JSONPath", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) => route.fulfill({
+    contentType: "application/json",
+    body: '{"users":[{"display.name":"Rivet user","id":9007199254740993}]}',
+  }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await page.getByRole("button", { name: "Árbol JSON", exact: true }).click();
+  const tree = page.locator(".json-preview");
+  await tree.getByRole("button", { name: 'Expandir o contraer $["users"]', exact: true }).click();
+  await tree.getByRole("button", { name: 'Expandir o contraer $["users"][0]', exact: true }).click();
+  const path = '$["users"][0]["display.name"]';
+  const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+  await tree.getByRole("button", { name: `Copiar valor en ${path}`, exact: true }).click();
+  await expect.poll(clipboard).toBe("Rivet user");
+  await tree.getByRole("button", { name: `Copiar ruta ${path}`, exact: true }).click();
+  await expect.poll(clipboard).toBe(path);
+  await tree.getByRole("button", { name: 'Copiar valor en $["users"][0]["id"]', exact: true }).click();
+  await expect.poll(clipboard).toBe("9007199254740993");
+  await expect(tree.getByText("int", { exact: true })).toBeVisible();
+  await tree.getByRole("button", { name: 'Guardar $["users"][0]["id"] en una variable local', exact: true }).click();
+  await page.getByRole("button", { name: "Guardar variable", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "La variable id" })).toBeVisible();
+  await page.getByRole("textbox", { name: "URL", exact: true }).fill("https://jsonplaceholder.typicode.com/posts/{{id}}");
+  const sent = page.waitForRequest("https://jsonplaceholder.typicode.com/posts/9007199254740993");
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await sent;
+});
+
+test("collapses history and keeps request sections free of nested scrollbars at narrow widths", async ({ page }) => {
+  await page.goto("/");
+  const history = page.getByRole("button", { name: "Historial", exact: true });
+  await history.click();
+  const sidebar = page.locator("#request-sidebar");
+  await sidebar.getByRole("button", { name: "Contraer barra lateral" }).click();
+  await expect(sidebar).toBeHidden();
+  await history.click();
+  await expect(sidebar).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 720 });
+  const tabs = page.locator(".section-tabs");
+  expect(await tabs.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect(tabs).toHaveCSS("overflow-y", "visible");
+  await tabs.getByRole("button", { name: "TLS", exact: true }).click();
+});
+
+test("persists custom and unlimited request timeouts", async ({ page }) => {
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({ json: { result: "No timeout" } }),
+  );
+  await page.goto("/");
+  const openPreferences = () => page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  const mode = page.getByRole("combobox", { name: "Tiempo máximo de petición" });
+  const seconds = page.getByRole("spinbutton", { name: "Tiempo máximo en segundos" });
+  const apply = page.getByRole("button", { name: "Aplicar tiempo máximo" });
+
+  await openPreferences();
+  await mode.selectOption("custom");
+  await seconds.fill("-1");
+  await apply.click();
+  await expect(seconds).toHaveAttribute("aria-invalid", "true");
+  await seconds.fill("900");
+  await apply.click();
+  await expect(page.getByRole("status")).toContainText("900 s");
+  await page.reload();
+  await openPreferences();
+  await expect(seconds).toHaveValue("900");
+  await mode.selectOption("0");
+  await page.reload();
+  await openPreferences();
+  await expect(mode).toHaveValue("0");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(page.locator(".response-content .view-lines")).toContainText("No timeout");
+});
+
+test("keeps a keyboard path through the workspace at 320 px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Ir al espacio de peticiones" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("main")).toBeFocused();
+
+  const sidebarToggle = page.getByRole("button", { name: "Colecciones", exact: true }).last();
+  await sidebarToggle.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#request-sidebar input")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(sidebarToggle).toBeFocused();
+  await expect(sidebarToggle).toHaveAttribute("aria-expanded", "false");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test("opens translated keyboard help and loads a runnable POST example", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("Control+k");
+  await expect(page.locator("#request-sidebar input")).toBeFocused();
+  await page.keyboard.press("F1");
+  await expect(page.getByRole("dialog", { name: "Ayuda y atajos" })).toBeVisible();
+  await page.getByRole("button", { name: /POST con un cuerpo JSON/ }).click();
+  await expect(page.getByRole("textbox", { name: "URL" })).toHaveValue("https://jsonplaceholder.typicode.com/posts");
+  await expect(page.locator(".body-editor .view-lines")).toContainText("Hello from Rivet");
+});
+
+test("scales interface text and resizes or expands panels", async ({ page }) => {
+  await page.goto("/");
+  const divider = page.getByRole("separator", { name: /Ajustar los paneles/ });
+  const request = page.locator("#request-panel");
+  await expect(request).toBeVisible();
+  const initialHeight = (await request.boundingBox())!.height;
+  const handle = (await divider.boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + 45, { steps: 6 });
+  await page.mouse.up();
+  expect((await request.boundingBox())!.height).toBeGreaterThan(initialHeight);
+  await divider.press("End");
+  await expect(divider).toHaveAttribute("aria-valuenow", "75");
+  expect((await request.boundingBox())!.height).toBeGreaterThan(initialHeight);
+
+  await page.getByRole("button", { name: "Ampliar el panel de respuesta" }).click();
+  await expect(request).toBeHidden();
+  await page.getByRole("button", { name: "Restaurar ambos paneles" }).click();
+  await expect(request).toBeVisible();
+
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  const font = page.getByRole("combobox", { name: "Tamaño de letra de la aplicación" });
+  await expect(font).toHaveCSS("font-size", "13px");
+  await font.selectOption("26");
+  await expect(font).toHaveCSS("font-size", "26px");
+  await expect(page.locator(".url-bar .send-button")).toHaveCSS("font-size", "26px");
+  await expect(page.locator(".request-tree .request-item").first()).toHaveCSS("font-size", "26px");
+  await expect(page.locator("html")).toHaveCSS("font-size", "26px");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await expect(page.getByRole("button", { name: "Enviar", exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.reload();
+  await expect(page.locator("html")).toHaveCSS("font-size", "26px");
+  await expect(divider).toHaveAttribute("aria-valuenow", "75");
+});
+
+test("manages environments and never persists local overrides", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Demo", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Nuevo entorno", exact: true })
+    .click();
+  await page.getByLabel("Nombre del entorno").fill("QA");
+  await page.getByRole("button", { name: "Locales", exact: true }).click();
+  await page.getByRole("button", { name: "Agregar fila", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Clave", { exact: true }).fill("base_url");
+  await dialog
+    .getByLabel("Valor", { exact: true })
+    .fill("http://localhost:9000");
+  await page.getByRole("button", { name: "Resueltas", exact: true }).click();
+  await expect(
+    page.getByText("http://localhost:9000", { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "QA", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "QA", exact: true }).click();
+  await page.getByRole("button", { name: "Locales", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByLabel("Clave", { exact: true }),
+  ).toHaveCount(0);
+});
+
+test("previews and imports Postman collections", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Importar", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "postman.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          info: { name: "Billing" },
+          item: [
+            {
+              name: "Invoices",
+              request: { method: "GET", url: "https://example.com/invoices" },
+            },
+          ],
+        }),
+      ),
+    });
+  await expect(page.getByText("Postman v2", { exact: true })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Importar al espacio", exact: true })
+    .click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Cerrar", exact: true })
+    .click();
+  await expect(page.getByLabel("Nombre de la petición")).toHaveValue(
+    "Invoices",
+  );
+});
+
+test("keeps navigation accessible on mobile and captures both themes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.screenshot({ path: "docs/screenshots/desktop-dark.png" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole("button", { name: "Enviar", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await page
+    .getByRole("button", { name: "Colecciones", exact: true })
+    .last()
+    .click();
+  await expect(
+    page.getByRole("button", { name: /Browse users/ }).first(),
+  ).toBeVisible();
+  await page.locator(".sidebar-scrim").click({ position: { x: 350, y: 300 } });
+  await page.screenshot({ path: "docs/screenshots/mobile-dark.png" });
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await page.getByRole("button", { name: "Apariencia", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.screenshot({ path: "docs/screenshots/desktop-light.png" });
+});
+test("creates and persists a new request", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Nueva petición", exact: true })
+    .last()
+    .click();
+  await page.getByLabel("Nombre de la petición").fill("My local API");
+  await page
+    .getByLabel("URL", { exact: true })
+    .fill("http://localhost:8080/health");
+  await page.reload();
+  await expect(page.getByLabel("Nombre de la petición")).toHaveValue(
+    "My local API",
+  );
+  await expect(page.getByLabel("URL", { exact: true })).toHaveValue(
+    "http://localhost:8080/health",
+  );
+});
+test("shows unresolved variable errors", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("URL", { exact: true }).fill("{{missing}}/test");
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("missing");
+});
