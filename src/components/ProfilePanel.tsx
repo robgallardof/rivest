@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ArrowDownToLine, ArrowUpFromLine, Check, UserPlus, UserRound } from "lucide-react";
 import { exportProfile, parseProfile, profileName } from "../lib/profile";
 import { useStore } from "../lib/store";
 
-export default function ProfilePanel() {
+export default function ProfilePanel({ onboarding, onFinish }: { onboarding: boolean; onFinish: () => void }) {
   const { t } = useTranslation();
   const store = useStore();
   const active = store.profiles.find((profile) => profile.id === store.activeProfileId);
@@ -18,6 +19,7 @@ export default function ProfilePanel() {
       store.addProfile(name, settings);
       setName(name);
       setError("");
+      if (onboarding) onFinish();
     } catch {
       setError(t("profileImportError"));
     }
@@ -35,6 +37,7 @@ export default function ProfilePanel() {
   }
 
   return <div className="profile-panel">
+    {!active && <div className="profile-welcome-icon" aria-hidden="true"><UserRound size={24} /></div>}
     {active && <label>
       {t("profileActive")}
       <select value={active.id} onChange={(event) => {
@@ -50,25 +53,29 @@ export default function ProfilePanel() {
       const result = profileName.safeParse(name);
       if (!result.success) { setError(t("profileNameError")); return; }
       if (active) store.renameProfile(result.data);
-      else store.addProfile(result.data);
+      else {
+        store.addProfile(result.data);
+        if (onboarding) onFinish();
+      }
       setName(result.data);
       setError("");
     }}>
       <label>{t("profileName")}<input value={name} maxLength={40} autoComplete="off" onChange={(event) => setName(event.target.value)} /></label>
       <div className="profile-actions">
-        <button className="text-button" type="submit">{t(active ? "profileRename" : "profileCreate")}</button>
-        {active && <button className="text-button" type="button" onClick={() => {
+        <button className="text-button action-button action-primary" type="submit"><Check size={16} />{t(active ? "profileRename" : "profileCreate")}</button>
+        {active && <button className="text-button action-button" type="button" onClick={() => {
           const result = profileName.safeParse(name);
           if (!result.success || result.data === active.name) { setError(t("profileNewName")); return; }
           store.addProfile(result.data);
           setName(result.data);
           setError("");
-        }}>{t("profileCreate")}</button>}
+        }}><UserPlus size={16} />{t("profileCreate")}</button>}
       </div>
     </form>
     <div className="profile-actions">
-      <button className="text-button" type="button" onClick={() => fileInput.current?.click()}>{t("profileImport")}</button>
-      {active && <button className="text-button" type="button" onClick={download}>{t("profileExport")}</button>}
+      <button className="text-button action-button" type="button" onClick={() => fileInput.current?.click()}><ArrowUpFromLine size={16} />{t("profileImport")}</button>
+      {active && <button className="text-button action-button" type="button" onClick={download}><ArrowDownToLine size={16} />{t("profileExport")}</button>}
+      {onboarding && <button type="button" className="text-button" onClick={onFinish}>{t("continueWithoutProfile")}</button>}
     </div>
     <input type="file" ref={fileInput} accept=".json,application/json" hidden onChange={(event) => {
       const file = event.target.files?.[0];

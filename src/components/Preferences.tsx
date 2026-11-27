@@ -36,6 +36,8 @@ export default function Preferences() {
         >
           <option value="es">Español</option>
           <option value="en">English</option>
+          <option value="de">Deutsch</option>
+          <option value="it">Italiano</option>
           <option value="pt">Português</option>
           <option value="fr">Français</option>
         </select>
@@ -147,7 +149,6 @@ export default function Preferences() {
           </p>
         </form>
       )}
-      <p className="muted small">Rivet · {t("version")}</p>
     </div>
   );
 }

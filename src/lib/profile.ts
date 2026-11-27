@@ -1,13 +1,13 @@
 import { z } from "zod";
 import { MAX_TIMEOUT_MS } from "./models";
 
-export const themes = ["dark", "midnight", "graphite", "light", "paper", "mist", "rose", "lavender", "ocean", "forest", "ember", "sand", "custom"] as const;
+export const themes = ["dark", "midnight", "graphite", "light", "paper", "mist", "rose", "lavender", "ocean", "forest", "ember", "sand", "cobalt", "orchid", "jade", "ivory", "custom"] as const;
 export type Theme = (typeof themes)[number];
 export const isLightTheme = (theme: Theme, scheme?: "dark" | "light") => theme === "custom"
   ? scheme === "light"
-  : ["light", "paper", "mist", "rose", "lavender", "sand"].includes(theme);
+  : ["light", "paper", "mist", "rose", "lavender", "sand", "jade", "ivory"].includes(theme);
 export const fontSizes = [12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 28, 32];
-export const languages = ["en", "es", "pt", "fr"] as const;
+export const languages = ["en", "es", "pt", "fr", "de", "it"] as const;
 export type Language = (typeof languages)[number];
 
 export const paletteTokens = ["bg", "panel", "input", "text", "accent", "syntax-key", "syntax-string", "syntax-number", "syntax-keyword"] as const;
@@ -29,10 +29,11 @@ const preferencesSchema = z.object({
   requestShare: z.number().min(25).max(75),
   timeoutMs: z.number().int().min(0).max(MAX_TIMEOUT_MS),
   palette: paletteSchema.optional(),
+  autoCheckUpdates: z.boolean().default(false),
 });
 export type Preferences = z.infer<typeof preferencesSchema>;
 export const defaultPreferences: Preferences = {
-  accent: "mint", density: "comfortable", layout: "stacked", fontSize: 13, requestShare: 45, timeoutMs: 30000,
+  accent: "mint", density: "comfortable", layout: "stacked", fontSize: 13, requestShare: 45, timeoutMs: 30000, autoCheckUpdates: false,
 };
 export const profileName = z.string().trim().min(1).max(40);
 const profileSchema = z.object({

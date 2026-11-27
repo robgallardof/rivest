@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
 import { isTauri } from "./lib/bridge";
@@ -28,6 +28,10 @@ import {
   Maximize2,
   Minimize2,
   PanelLeftClose,
+  ExternalLink,
+  Github,
+  Download,
+  RefreshCw,
   Sun,
   Trash2,
   X,
@@ -54,6 +58,7 @@ import ResponseCompare from "./components/ResponseCompare";
 import JsonPreview from "./components/JsonPreview";
 import { parseJson, stringifyJson } from "./lib/json-data";
 import { defaultPalette, paletteTokens } from "./lib/profile";
+import { appVersion, checkRelease, openExternalPage } from "./lib/releases";
 import TransferPanel from "./components/TransferPanel";
 import ProfilePanel from "./components/ProfilePanel";
 import EditorSkeleton from "./components/EditorSkeleton";
@@ -83,11 +88,33 @@ export default function App() {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [releaseStatus, setUpdate] = useState<{ status: "idle" | "checking" | "current" | "failed" | "available"; version?: string }>({ status: "idle" });
+  const [dismissedUpdate, setDismissedUpdate] = useState<string>();
+  const checking = useRef<AbortController | null>(null);
+  const checkForUpdates = useCallback(async () => {
+    if (checking.current) return;
+    const controller = new AbortController();
+    checking.current = controller;
+    setUpdate({ status: "checking" });
+    try {
+      const version = await checkRelease(controller.signal);
+      setUpdate(version ? { status: "available", version } : { status: "current" });
+    } catch { setUpdate({ status: "failed" }); }
+    finally { checking.current = null; }
+  }, []);
+  const autoCheck = Boolean(store.preferences.autoCheckUpdates);
+  useEffect(() => { if (autoCheck) void checkForUpdates(); }, [autoCheck, checkForUpdates]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mapping, setMapping] = useState({ name: "", value: "", path: "", invalid: false });
   const [modal, setModal] = useState<
     "settings" | "environment" | "transfer" | "requestPreview" | "help" | "profiles" | "map" | null
-  >(null);
+  >(() => !store.activeProfileId && !store.profilePromptDismissed ? "profiles" : null);
+  const onboarding = modal === "profiles" && !activeProfile && !store.profilePromptDismissed;
+  const closeModal = () => {
+    if (onboarding) store.dismissProfilePrompt();
+    setModal(null);
+  };
+  const openPage = (page: Parameters<typeof openExternalPage>[0]) => void openExternalPage(page).catch(() => setNotice(t("linkFailed")));
   const [copied, setCopied] = useState(false);
   const tabStrip = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -288,9 +315,7 @@ export default function App() {
         />
       )}
       <nav className="rail" aria-label={t("workspaceNavigation")}>
-        <div className="brand-mark">
-          <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" fillRule="evenodd" d="M7 4h11a7 7 0 0 1 2 14l6 10h-6l-6-10h-2v10H7V4zm5 5v4h6a2 2 0 0 0 0-4h-6z"/><circle cx="27" cy="6" r="2" fill="currentColor"/></svg>
-        </div>
+        <div className="brand-mark"><img src="/rivet.svg" width="32" height="32" alt="Rivet" /></div>
         <button
           className={
             navigation === "collections" ? "rail-button active" : "rail-button"
@@ -970,6 +995,7 @@ export default function App() {
             {pending ? t("sending") : t("ready")}
           </span>
           <span>{isTauri() ? t("desktop") : t("browser")}</span>
+          <span>v{appVersion}</span>
           <button className="text-button workspace-help" onClick={() => setModal("help")} aria-keyshortcuts="F1">
             <CircleHelp size={14} aria-hidden="true" />{t("helpTitle")}
           </button>
@@ -978,13 +1004,18 @@ export default function App() {
       <Dialog.Root
         open={!!modal}
         onOpenChange={(open) => {
-          if (!open) setModal(null);
+          if (!open) closeModal();
         }}
       >
         <Dialog.Portal>
           <Dialog.Overlay className="modal-overlay" />
           <Dialog.Content className="modal"
-            onOpenAutoFocus={() => { modalOpener.current = document.activeElement as HTMLElement | null; }}
+            onOpenAutoFocus={(event) => {
+              modalOpener.current = document.activeElement as HTMLElement | null;
+              if (!onboarding) return;
+              const input = document.querySelector<HTMLInputElement>(".profile-panel form input");
+              if (input) { event.preventDefault(); input.focus(); }
+            }}
             onCloseAutoFocus={(event) => {
               if (!modalOpener.current?.isConnected) return;
               event.preventDefault();
@@ -999,7 +1030,7 @@ export default function App() {
                       ? "requestPreview"
                       : modal === "transfer"
                         ? "transfer"
-                        : modal === "help" ? "helpTitle" : modal === "profiles" ? "profiles" : modal === "map" ? "mapTitle" : "settings",
+                        : modal === "help" ? "helpTitle" : modal === "profiles" ? (onboarding ? "profilePrompt" : "profiles") : modal === "map" ? "mapTitle" : "settings",
                 )}
               </Dialog.Title>
               <Dialog.Close className="icon-button" aria-label={t("close")}>
@@ -1010,7 +1041,29 @@ export default function App() {
               {modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
             </Dialog.Description>
             {modal === "settings" ? (
-              <Preferences />
+              <>
+                <Preferences />
+                <section className="settings-updates">
+                  <h3>{t("updates")} <small>v{appVersion}</small></h3>
+                  <label><input type="checkbox" checked={autoCheck} onChange={(event) => store.configure({ autoCheckUpdates: event.target.checked })} />{t("autoCheckUpdates")}</label>
+                  <button type="button" className="text-button action-button" disabled={releaseStatus.status === "checking"} onClick={() => void checkForUpdates()}>
+                    <RefreshCw size={15} />{t(releaseStatus.status === "checking" ? "checkingUpdate" : "checkUpdates")}
+                  </button>
+                  {releaseStatus.status !== "idle" && releaseStatus.status !== "checking" && <p role="status">{t(releaseStatus.status === "failed" ? "updatesFailed" : releaseStatus.status === "available" ? "updateAvailable" : "updatesCurrent", { version: releaseStatus.version })}</p>}
+                  {releaseStatus.status === "available" && <button type="button" className="text-button action-button" onClick={() => openPage("releases")}><Download size={15} />{t("viewRelease")}</button>}
+                </section>
+                <footer className="about-rivet">
+                  <span>&copy; {new Date().getFullYear()} {t("developedBy")} Roberto Gallardo</span>
+                  <div className="profile-actions">
+                    <button type="button" className="text-button action-button" onClick={() => openPage("website")}><ExternalLink size={15} />robertogallardo.dev</button>
+                    <button type="button" className="text-button action-button" onClick={() => openPage("issues")}><Github size={15} />{t("reportIssue")}</button>
+                  </div>
+                </footer>
+                <div className="preferences-footer">
+                  <span className="muted" role="status"><Check size={15} />{t("preferencesAutosaved")}</span>
+                  <Dialog.Close className="text-button action-button action-primary"><Check size={15} />{t("done")}</Dialog.Close>
+                </div>
+              </>
             ) : modal === "map" ? (
               <form className="profile-panel" onSubmit={(event) => {
                 event.preventDefault();
@@ -1029,7 +1082,7 @@ export default function App() {
                 <button type="submit" className="text-button">{t("mapSave")}</button>
               </form>
             ) : modal === "profiles" ? (
-              <ProfilePanel />
+              <ProfilePanel onboarding={onboarding} onFinish={closeModal} />
             ) : modal === "environment" ? (
               <EnvironmentManager />
             ) : modal === "requestPreview" ? (
@@ -1060,6 +1113,13 @@ export default function App() {
         <div className="toast">
           <div role="status"><CircleHelp size={15} aria-hidden="true" />{notice}</div>
           <button type="button" className="icon-button" aria-label={t("close")} onClick={() => setNotice("")}><X size={14} /></button>
+        </div>
+      )}
+      {!modal && releaseStatus.status === "available" && dismissedUpdate !== releaseStatus.version && (
+        <div className="toast update-toast">
+          <div role="status"><Download size={16} />{t("updateAvailable", { version: releaseStatus.version })}</div>
+          <button type="button" className="text-button" onClick={() => openPage("releases")}>{t("viewRelease")}</button>
+          <button type="button" className="icon-button" aria-label={t("close")} onClick={() => setDismissedUpdate(releaseStatus.version)}><X size={14} /></button>
         </div>
       )}
     </div>

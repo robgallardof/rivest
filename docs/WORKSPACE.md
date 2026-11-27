@@ -9,8 +9,12 @@
 
 ## Profiles and themes
 
-The profile card accepts a display name and keeps each profile's preferences on the device. Export a profile to move its language, appearance, layout and timeout between installations. Requests, history and credentials are separate from profile files.
+At first launch, enter a display name or continue without a profile. Open the profile card to rename the active profile, create another, switch between profiles, or import/export preferences. Profile files contain preferences only. Workspace requests, history and credentials remain separate. See the [planned profile protection](PROFILE-SECURITY.md) for PIN, Authenticator and recovery.
 
 Choose **Custom** under Preferences to edit the background, text, accent and syntax colors. Monaco and the JSON tree use the same palette. Import or export a `rivet-theme.json` file to share just the palette.
 
-English and Spanish cover the workspace, with Portuguese and French available for the principal workflows and English fallback for remaining labels.
+English and Spanish cover the workspace, with Portuguese, French, German and Italian available for principal workflows and English fallback for remaining labels.
+
+## Versions and updates
+
+Preferences shows the running version and offers a manual GitHub Releases check. Enable the optional startup check to receive a notification on launch when a newer stable release exists. Select **Open release** to review release notes and download the installer or portable archive in your browser. Rivet leaves download and installation to the user. Most preferences save automatically. A custom request timeout is applied explicitly.

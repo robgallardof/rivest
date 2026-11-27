@@ -47,6 +47,37 @@ fn cancel_request(id: String, requests: State<'_, Requests>) -> Result<(), Strin
     Ok(())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum PublicPage {
+    Releases,
+    Issues,
+    Website,
+}
+
+#[tauri::command]
+fn open_public_page(page: PublicPage) -> Result<(), String> {
+    let url = match page {
+        PublicPage::Releases => "https://github.com/robgallardof/rivet/releases/latest",
+        PublicPage::Issues => "https://github.com/robgallardof/rivet/issues",
+        PublicPage::Website => "https://robertogallardo.dev/",
+    };
+    #[cfg(target_os = "windows")]
+    let launcher = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").ok_or("Windows system directory unavailable")?,
+    )
+    .join("explorer.exe");
+    #[cfg(target_os = "macos")]
+    let launcher = "/usr/bin/open";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let launcher = "/usr/bin/xdg-open";
+    std::process::Command::new(launcher)
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "Could not open the system browser".into())
+}
+
 pub fn run() {
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::limited(10))
@@ -55,7 +86,11 @@ pub fn run() {
     tauri::Builder::default()
         .manage(ReqwestTransport(client))
         .manage(Requests::default())
-        .invoke_handler(tauri::generate_handler![send_request, cancel_request])
+        .invoke_handler(tauri::generate_handler![
+            send_request,
+            cancel_request,
+            open_public_page
+        ])
         .run(tauri::generate_context!())
         .expect("Rivet failed to start");
 }

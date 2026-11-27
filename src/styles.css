@@ -2064,3 +2064,93 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .palette-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0.3rem 0.6rem; margin-block: 0.65rem; }
 .palette-editor label { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
 .palette-editor input[type=color] { width: 30px; height: 29px; background: transparent; border: 0; flex-shrink: 0; }
+
+:root[data-palette="cobalt"] {
+  --bg: #101827;
+  --panel: #172238;
+  --sidebar: #141e31;
+  --rail: #0d1423;
+  --input: #1a2942;
+  --line: #314766;
+  --text: #eaf2ff;
+  --muted: #a5b8d4;
+  --subtle: #91a5c3;
+  --panel-hover: #233554;
+  --syntax-key: #a5c8ff;
+  --syntax-string: #9fdfd1;
+  --syntax-number: #f7d29c;
+  --syntax-keyword: #d0bcfe;
+}
+:root[data-palette="cobalt"][data-accent="mint"] { --accent: #a5c8ff; }
+
+:root[data-palette="orchid"] {
+  --bg: #201728;
+  --panel: #2b2037;
+  --sidebar: #261c30;
+  --rail: #1b1422;
+  --input: #30233d;
+  --line: #514163;
+  --text: #f8edff;
+  --muted: #c4aad1;
+  --subtle: #b89cc5;
+  --panel-hover: #3d2d4c;
+  --syntax-key: #f0b8ef;
+  --syntax-string: #a9e0ce;
+  --syntax-number: #f1c58d;
+  --syntax-keyword: #c8bcf5;
+}
+:root[data-palette="orchid"][data-accent="mint"] { --accent: #f0b8ef; }
+
+:root[data-palette="jade"] {
+  --bg: #eff8f3;
+  --panel: #f8fffa;
+  --sidebar: #e4f1e9;
+  --rail: #dcebe2;
+  --input: #f4fbf6;
+  --line: #c9ded1;
+  --text: #233f35;
+  --muted: #4c685c;
+  --subtle: #527264;
+  --panel-hover: #e0f0e7;
+  --syntax-key: #296451;
+  --syntax-string: #296346;
+  --syntax-number: #8c4d24;
+  --syntax-keyword: #4c438a;
+}
+:root[data-palette="jade"][data-accent="mint"] { --accent: #296451; }
+
+:root[data-palette="ivory"] {
+  --bg: #f8f6ed;
+  --panel: #fffdf6;
+  --sidebar: #f0ebdf;
+  --rail: #e8e2d4;
+  --input: #fcf9ef;
+  --line: #dcd4c2;
+  --text: #393324;
+  --muted: #6a614f;
+  --subtle: #756c59;
+  --panel-hover: #f1ebdf;
+  --syntax-key: #6f502c;
+  --syntax-string: #3c633e;
+  --syntax-number: #854626;
+  --syntax-keyword: #564883;
+}
+:root[data-palette="ivory"][data-accent="mint"] { --accent: #6f502c; }
+
+.brand-mark img { display: block; border-radius: 8px; }
+.profile-welcome-icon {
+  display: grid; place-items: center; width: 3rem; height: 3rem;
+  border-radius: 12px; color: var(--accent); background: var(--panel-hover);
+}
+.action-button {
+  display: inline-flex; align-items: center; gap: 0.45rem; min-height: 36px;
+  border: 1px solid var(--line); border-radius: 7px; padding: 0.45rem 0.7rem;
+}
+.action-primary { color: var(--accent-text); background: var(--accent); }
+.action-primary:hover { color: var(--accent-text); background: color-mix(in srgb, var(--accent) 90%, var(--panel)); }
+.settings-updates, .about-rivet { display: grid; justify-items: start; gap: 0.65rem; border-top: 1px solid var(--line); padding-block: 0.85rem; }
+.settings-updates h3, .settings-updates p { margin: 0; }
+.settings-updates small { color: var(--muted); font-weight: normal; }
+.settings-updates label, .preferences-footer > span { display: flex; gap: 0.45rem; align-items: center; }
+.preferences-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.55rem; padding-top: 0.65rem; }
+.update-toast { bottom: 4.8rem; flex-wrap: wrap; }

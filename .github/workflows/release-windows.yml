@@ -41,11 +41,11 @@ jobs:
         if: steps.version.outputs.needed == 'true'
       - run: pnpm test
         if: steps.version.outputs.needed == 'true'
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-        if: steps.version.outputs.needed == 'true'
       - name: Build Windows x64 executable
         if: steps.version.outputs.needed == 'true'
         run: pnpm run tauri build --ci --no-bundle
+      - run: cargo test --release --locked --manifest-path src-tauri/Cargo.toml --features custom-protocol
+        if: steps.version.outputs.needed == 'true'
       - name: Package Windows x64 installer
         if: steps.version.outputs.needed == 'true'
         continue-on-error: true

@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 test.use({ locale: "es-MX", colorScheme: "dark" });
@@ -25,6 +25,11 @@ test.beforeEach(async ({ page }) => {
     }
   });
 });
+async function openWorkspace(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Continuar sin perfil", exact: true }).click();
+}
+
 test("sends a request, displays JSON and records history", async ({ page }) => {
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
     route.fulfill({
@@ -33,7 +38,7 @@ test("sends a request, displays JSON and records history", async ({ page }) => {
       body: JSON.stringify({ id: 1, title: "Rivet integration test" }),
     }),
   );
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(page.getByText("200 OK")).toBeVisible();
   await expect(
@@ -49,7 +54,7 @@ test("keeps a pinned response after sending the same request again", async ({ pa
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
     route.fulfill({ json: { revision: ++revision } }),
   );
-  await page.goto("/");
+  await openWorkspace(page);
   const send = page.getByRole("button", { name: "Enviar", exact: true });
   await send.click();
   await page.getByRole("button", { name: "Fijar respuesta como referencia" }).click();
@@ -61,7 +66,7 @@ test("keeps a pinned response after sending the same request again", async ({ pa
 test("switches theme and language and persists preferences", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByRole("button", { name: "Preferencias", exact: true }).click();
   await page
     .getByRole("combobox", { name: /Apariencia/ })
@@ -80,11 +85,10 @@ test("switches theme and language and persists preferences", async ({
 
 test("switches local profiles and transfers only their preferences", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Elige tu nombre" }).click();
+  await expect(page.getByRole("dialog", { name: "Elige tu nombre" })).toBeVisible();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Nombre" }).fill("Ana Luna");
   await dialog.getByRole("button", { name: "Crear perfil" }).click();
-  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Perfiles locales: Ana Luna" })).toBeVisible();
   await page.getByRole("button", { name: "Preferencias", exact: true }).click();
   await page.getByRole("combobox", { name: /Apariencia/ }).selectOption("lavender");
@@ -109,11 +113,28 @@ test("switches local profiles and transfers only their preferences", async ({ pa
   await expect(page.getByRole("button", { name: "Perfiles locales: Perfil importado" })).toBeVisible();
 });
 
+test("checks versions on demand and presents a user-controlled download action", async ({ page }) => {
+  let checks = 0;
+  await page.route("https://api.github.com/repos/robgallardof/rivet/releases/latest", (route) => {
+    checks++;
+    return route.fulfill({ json: { tag_name: "v99.0.1", draft: false, prerelease: false } });
+  });
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("checkbox", { name: "Buscar actualizaciones al iniciar" })).not.toBeChecked();
+  expect(checks).toBe(0);
+  await dialog.getByRole("button", { name: "Buscar actualizaciones", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Abrir versión", exact: true })).toBeVisible();
+  await expect(dialog.getByRole("status").filter({ hasText: "Rivet v99.0.1" })).toBeVisible();
+  expect(checks).toBe(1);
+});
+
 test("applies palette and font size to Monaco on an open response", async ({ page }) => {
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
     route.fulfill({ json: { title: "Rivet editor preferences" } }),
   );
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   const editor = page.locator(".monaco-editor");
   const background = editor.locator(".monaco-editor-background").first();
@@ -151,7 +172,7 @@ test("highlights XML in both response views without changing the body", async ({
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
     route.fulfill({ contentType: "application/atom+xml; charset=utf-8", body: '<entry id="42" />' }),
   );
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   const lines = page.locator(".response-content .view-lines");
   await expect(lines.getByText("entry", { exact: true })).toHaveCSS("color", "rgb(173, 202, 236)");
@@ -160,7 +181,7 @@ test("highlights XML in both response views without changing the body", async ({
 });
 
 test("reports syntax errors in a JSON request body", async ({ page }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByRole("button", { name: /Create a post/ }).click();
   await page.getByRole("button", { name: "Cuerpo", exact: true }).click();
   const editor = page.locator(".body-editor .monaco-editor");
@@ -176,7 +197,7 @@ test("expands an API response and copies a value and its JSONPath", async ({ pag
     contentType: "application/json",
     body: '{"users":[{"display.name":"Rivet user","id":9007199254740993}]}',
   }));
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await page.getByRole("button", { name: "Árbol JSON", exact: true }).click();
   const tree = page.locator(".json-preview");
@@ -201,7 +222,7 @@ test("expands an API response and copies a value and its JSONPath", async ({ pag
 });
 
 test("collapses history and keeps request sections free of nested scrollbars at narrow widths", async ({ page }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   const history = page.getByRole("button", { name: "Historial", exact: true });
   await history.click();
   const sidebar = page.locator("#request-sidebar");
@@ -220,7 +241,7 @@ test("persists custom and unlimited request timeouts", async ({ page }) => {
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
     route.fulfill({ json: { result: "No timeout" } }),
   );
-  await page.goto("/");
+  await openWorkspace(page);
   const openPreferences = () => page.getByRole("button", { name: "Preferencias", exact: true }).click();
   const mode = page.getByRole("combobox", { name: "Tiempo máximo de petición" });
   const seconds = page.getByRole("spinbutton", { name: "Tiempo máximo en segundos" });
@@ -233,7 +254,7 @@ test("persists custom and unlimited request timeouts", async ({ page }) => {
   await expect(seconds).toHaveAttribute("aria-invalid", "true");
   await seconds.fill("900");
   await apply.click();
-  await expect(page.getByRole("status")).toContainText("900 s");
+  await expect(page.locator("#timeout-feedback")).toContainText("900 s");
   await page.reload();
   await openPreferences();
   await expect(seconds).toHaveValue("900");
@@ -248,7 +269,7 @@ test("persists custom and unlimited request timeouts", async ({ page }) => {
 
 test("keeps a keyboard path through the workspace at 320 px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto("/");
+  await openWorkspace(page);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Ir al espacio de peticiones" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -265,7 +286,7 @@ test("keeps a keyboard path through the workspace at 320 px", async ({ page }) =
 });
 
 test("opens translated keyboard help and loads a runnable POST example", async ({ page }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   await page.keyboard.press("Control+k");
   await expect(page.locator("#request-sidebar input")).toBeFocused();
   await page.keyboard.press("F1");
@@ -276,7 +297,7 @@ test("opens translated keyboard help and loads a runnable POST example", async (
 });
 
 test("scales interface text and resizes or expands panels", async ({ page }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   const divider = page.getByRole("separator", { name: /Ajustar los paneles/ });
   const request = page.locator("#request-panel");
   await expect(request).toBeVisible();
@@ -316,7 +337,7 @@ test("scales interface text and resizes or expands panels", async ({ page }) => 
 test("manages environments and never persists local overrides", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByRole("button", { name: "Demo", exact: true }).click();
   await page
     .getByRole("button", { name: "Nuevo entorno", exact: true })
@@ -345,7 +366,7 @@ test("manages environments and never persists local overrides", async ({
 });
 
 test("previews and imports Postman collections", async ({ page }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByRole("button", { name: "Importar", exact: true }).click();
   await page
     .getByRole("dialog")
@@ -381,7 +402,7 @@ test("previews and imports Postman collections", async ({ page }) => {
 test("keeps navigation accessible on mobile and captures both themes", async ({
   page,
 }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   await page.screenshot({ path: "docs/screenshots/desktop-dark.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
@@ -407,7 +428,7 @@ test("keeps navigation accessible on mobile and captures both themes", async ({
   await page.screenshot({ path: "docs/screenshots/desktop-light.png" });
 });
 test("creates and persists a new request", async ({ page }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   await page
     .getByRole("button", { name: "Nueva petición", exact: true })
     .last()
@@ -425,7 +446,7 @@ test("creates and persists a new request", async ({ page }) => {
   );
 });
 test("shows unresolved variable errors", async ({ page }) => {
-  await page.goto("/");
+  await openWorkspace(page);
   await page.getByLabel("URL", { exact: true }).fill("{{missing}}/test");
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("missing");
