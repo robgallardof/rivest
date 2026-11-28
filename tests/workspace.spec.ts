@@ -147,6 +147,7 @@ test("applies palette and font size to Monaco on an open response", async ({ pag
   await page.getByRole("button", { name: "Preferencias", exact: true }).click();
   const theme = page.getByRole("combobox", { name: /Apariencia/ });
   await theme.selectOption("midnight");
+  await expect(page.locator(".app-shell")).toHaveCSS("cursor", /data:image\/svg\+xml/);
   await expect(background).toHaveCSS("background-color", "rgb(25, 38, 57)");
   await expect(jsonKey).toHaveCSS("color", "rgb(158, 214, 255)");
   await theme.selectOption("paper");
@@ -166,6 +167,87 @@ test("applies palette and font size to Monaco on an open response", async ({ pag
   await page.getByRole("button", { name: "Original", exact: true }).click();
   await expect(background).toHaveCSS("background-color", "rgb(255, 253, 247)");
   await expect(lines).toHaveCSS("font-size", "18px");
+});
+
+test("renders HTML as a static document in an isolated frame", async ({ page }) => {
+  let externalLoads = 0;
+  await page.route("https://example.com/**", (route) => { externalLoads++; return route.abort(); });
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) => route.fulfill({
+    contentType: "text/html; charset=utf-8",
+    body: '<h1>Static preview</h1><table><tr><td>Item</td></tr></table><script>document.body.textContent="Script ran"</script><img src="https://example.com/image"><form action="https://example.com"><input></form>',
+  }));
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await page.getByRole("button", { name: "Vista HTML", exact: true }).click();
+  await expect(page.locator("iframe.html-preview")).toHaveAttribute("sandbox", "");
+  const frame = page.frameLocator("iframe.html-preview");
+  await expect(frame.getByRole("heading", { name: "Static preview" })).toBeVisible();
+  await expect(frame.getByRole("cell", { name: "Item" })).toBeVisible();
+  await expect(frame.locator("script, img, form, input")).toHaveCount(0);
+  expect(externalLoads).toBe(0);
+});
+
+test("opens a template with editable query parameters", async ({ page }) => {
+  await openWorkspace(page);
+  await page.keyboard.press("F1");
+  await page.getByRole("button", { name: "GET con parámetros" }).click();
+  await expect(page.getByRole("textbox", { name: "URL", exact: true })).toHaveValue("https://jsonplaceholder.typicode.com/posts");
+  await expect(page.locator('.request-panel input[value="userId"]')).toHaveCount(1);
+});
+
+test("rechecks releases while visible only after opt-in and the cooldown", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+  let checks = 0;
+  await page.route("https://api.github.com/repos/robgallardof/rivet/releases/latest", (route) => {
+    checks++;
+    return route.fulfill({ json: { tag_name: "v99.0.1" } });
+  });
+  await openWorkspace(page);
+  await page.clock.fastForward(5 * 60 * 60 * 1000);
+  expect(checks).toBe(0);
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Buscar actualizaciones al iniciar" }).check();
+  await expect.poll(() => checks).toBe(1);
+  await page.clock.fastForward(3 * 60 * 60 * 1000);
+  expect(checks).toBe(1);
+  await page.clock.fastForward(65 * 60 * 1000);
+  await expect.poll(() => checks).toBe(2);
+});
+
+test("resizes the sidebar with a pointer and keyboard and saves the width", async ({ page }) => {
+  await openWorkspace(page);
+  const divider = page.getByRole("separator", { name: "Ajustar ancho de la barra lateral" });
+  const box = (await divider.boundingBox())!;
+  await page.mouse.move(box.x + 4, box.y + 50);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 70, box.y + 50, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator("#request-sidebar")).toHaveCSS("width", "328px");
+  await divider.press("ArrowRight");
+  await expect(page.locator("#request-sidebar")).toHaveCSS("width", "344px");
+  await page.reload();
+  await expect(page.locator("#request-sidebar")).toHaveCSS("width", "344px");
+});
+
+test("remembers environment appearance and exposes context commands", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Demo", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator('input[type="color"]').fill("#a145b2");
+  await dialog.getByRole("combobox", { name: "Icono", exact: true }).selectOption("flask");
+  await page.keyboard.press("Escape");
+  await page.reload();
+  const icon = page.locator(".environment-button svg.environment-icon");
+  await expect(icon).toHaveAttribute("stroke", "#a145b2");
+  await expect(icon).toHaveClass(/flask/);
+  await page.locator(".workspace-label").click({ button: "right" });
+  await page.getByRole("button", { name: "Renombrar espacio" }).click();
+  await page.getByRole("textbox", { name: "Nombre del espacio" }).fill("API QA");
+  await page.getByRole("button", { name: "Listo", exact: true }).click();
+  await expect(page.locator(".workspace-label")).toContainText("API QA");
+  await page.locator(".request-item").first().click({ button: "right" });
+  await page.getByRole("button", { name: "Duplicar petición" }).click();
+  await expect(page.locator(".request-name")).toHaveValue(/Copiar/);
 });
 
 test("highlights XML in both response views without changing the body", async ({ page }) => {
@@ -403,10 +485,14 @@ test("keeps navigation accessible on mobile and captures both themes", async ({
   page,
 }) => {
   await openWorkspace(page);
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  await page.getByLabel("Idioma").selectOption("en");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
   await page.screenshot({ path: "docs/screenshots/desktop-dark.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
-    page.getByRole("button", { name: "Enviar", exact: true }),
+    page.getByRole("button", { name: "Send", exact: true }),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -414,19 +500,44 @@ test("keeps navigation accessible on mobile and captures both themes", async ({
     ),
   ).toBe(true);
   await page
-    .getByRole("button", { name: "Colecciones", exact: true })
+    .getByRole("button", { name: "Collections", exact: true })
     .last()
     .click();
   await expect(
     page.getByRole("button", { name: /Browse users/ }).first(),
   ).toBeVisible();
+  const divider = page.locator(".sidebar-divider");
+  const originalWidth = (await page.locator(".sidebar").boundingBox())!.width;
+  await divider.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await page.locator(".sidebar").boundingBox())!.width).toBeGreaterThan(originalWidth);
   await page.locator(".sidebar-scrim").click({ position: { x: 350, y: 300 } });
   await page.screenshot({ path: "docs/screenshots/mobile-dark.png" });
   await page.setViewportSize({ width: 1440, height: 940 });
-  await page.getByRole("button", { name: "Apariencia", exact: true }).click();
+  await page.getByRole("button", { name: "Appearance", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.screenshot({ path: "docs/screenshots/desktop-light.png" });
 });
+test("fits preferences and opens workspace commands on a narrow screen", async ({ page }) => {
+  await openWorkspace(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+
+  await page.locator(".rail .brand-mark").click({ button: "right" });
+  const commands = page.locator(".context-commands");
+  await expect(commands).toBeVisible();
+  const firstCommand = commands.getByRole("button").first();
+  await expect(firstCommand).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(commands.getByRole("button").last()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(commands).toHaveCount(0);
+});
+
 test("creates and persists a new request", async ({ page }) => {
   await openWorkspace(page);
   await page

@@ -1,5 +1,12 @@
 # Rivet workspace guide
 
+## Send your first request
+
+1. Press **F1** and open an example, or create a request from **Collections**.
+2. Enter a URL and choose a method. Add query parameters, headers, a body, or authentication in the request tabs.
+3. In **Environments**, create an environment and add a variable such as `baseUrl`. Select the environment and enter `{{baseUrl}}/users` as the request URL.
+4. Press **Send** or **Ctrl/Command + Enter**. Use **Ctrl/Command + K** to search for a request.
+
 ## Responses and variables
 
 1. Send a request and open **JSON tree** when its response is valid JSON.
@@ -17,4 +24,12 @@ English and Spanish cover the workspace, with Portuguese, French, German and Ita
 
 ## Versions and updates
 
-Preferences shows the running version and offers a manual GitHub Releases check. Enable the optional startup check to receive a notification on launch when a newer stable release exists. Select **Open release** to review release notes and download the installer or portable archive in your browser. Rivet leaves download and installation to the user. Most preferences save automatically. A custom request timeout is applied explicitly.
+Preferences shows the running version and offers a manual GitHub Releases check. Enable the optional periodic check to receive a notification on launch or while Rivet is open when a newer stable release exists. Select **Open release** to review release notes and download the installer or portable archive in your browser. Rivet leaves download and installation to the user. Most preferences save automatically. A custom request timeout is applied explicitly.
+
+## Inspecting responses and customizing Rivet
+
+HTML responses offer a static, isolated preview alongside the source. The preview displays text, headings, lists, tables and other basic markup. It omits scripts, forms, styles from the response and external resources.
+
+Drag the divider beside the workspace sidebar, or focus it and use the arrow keys. Rivet saves the width with your preferences. Right-click the workspace name to rename it, or right-click a request to edit or duplicate it. Each environment can carry its own color and icon, and native workspace exports preserve both.
+
+The Windows NSIS uninstaller removes Rivet's data directories for the current Windows user. Exports saved outside those directories remain on disk. The installer’s update mode preserves app data.

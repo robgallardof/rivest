@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
 import { isTauri } from "./lib/bridge";
@@ -57,6 +57,9 @@ import PanelDivider from "./components/PanelDivider";
 import ResponseCompare from "./components/ResponseCompare";
 import JsonPreview from "./components/JsonPreview";
 import { parseJson, stringifyJson } from "./lib/json-data";
+import HtmlPreview from "./components/HtmlPreview";
+import EnvironmentIcon from "./components/EnvironmentIcon";
+import { themeCursor } from "./lib/theme-cursor";
 import { defaultPalette, paletteTokens } from "./lib/profile";
 import { appVersion, checkRelease, openExternalPage } from "./lib/releases";
 import TransferPanel from "./components/TransferPanel";
@@ -82,12 +85,25 @@ export default function App() {
   const [responses, setResponses] = useState<Record<string, ApiResponse>>({});
   const [baselines, setBaselines] = useState<Record<string, ApiResponse>>({});
   const response = responses[store.activeId];
-  const [selectedResponseTab, setResponseTab] = useState<"pretty" | "raw" | "headers" | "jsonPreview">(
+  const [selectedResponseTab, setResponseTab] = useState<"pretty" | "raw" | "headers" | "jsonPreview" | "htmlPreview">(
     "pretty",
   );
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [context, setContext] = useState<{ request?: Request; x: number; y: number } | null>(null);
+  const [workspaceDraft, setWorkspaceDraft] = useState("");
+  const contextOpener = useRef<HTMLElement | null>(null);
+  const contextMenu = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (context) contextMenu.current?.querySelector("button")?.focus(); }, [context]);
+  function openContext(event: MouseEvent, request?: Request) {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    const bounds = event.currentTarget.getBoundingClientRect();
+    contextOpener.current = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("button, [tabindex]") : null;
+    setContext({ request, x: event.clientX || bounds.left,
+      y: Math.min(event.clientY || bounds.bottom, window.innerHeight - 116) });
+  }
   const [releaseStatus, setUpdate] = useState<{ status: "idle" | "checking" | "current" | "failed" | "available"; version?: string }>({ status: "idle" });
   const [dismissedUpdate, setDismissedUpdate] = useState<string>();
   const checking = useRef<AbortController | null>(null);
@@ -103,11 +119,26 @@ export default function App() {
     finally { checking.current = null; }
   }, []);
   const autoCheck = Boolean(store.preferences.autoCheckUpdates);
-  useEffect(() => { if (autoCheck) void checkForUpdates(); }, [autoCheck, checkForUpdates]);
+  useEffect(() => {
+    if (!autoCheck) return;
+    let lastCheck = 0;
+    const checkWhenVisible = () => {
+      if (document.visibilityState !== "visible" || Date.now() - lastCheck < 4 * 60 * 60 * 1000) return;
+      lastCheck = Date.now();
+      void checkForUpdates();
+    };
+    checkWhenVisible();
+    document.addEventListener("visibilitychange", checkWhenVisible);
+    const timer = window.setInterval(checkWhenVisible, 60 * 1000);
+    return () => {
+      document.removeEventListener("visibilitychange", checkWhenVisible);
+      window.clearInterval(timer);
+    };
+  }, [autoCheck, checkForUpdates]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mapping, setMapping] = useState({ name: "", value: "", path: "", invalid: false });
   const [modal, setModal] = useState<
-    "settings" | "environment" | "transfer" | "requestPreview" | "help" | "profiles" | "map" | null
+    "settings" | "environment" | "transfer" | "requestPreview" | "help" | "profiles" | "map" | "workspaceName" | null
   >(() => !store.activeProfileId && !store.profilePromptDismissed ? "profiles" : null);
   const onboarding = modal === "profiles" && !activeProfile && !store.profilePromptDismissed;
   const closeModal = () => {
@@ -185,6 +216,8 @@ export default function App() {
       if (store.theme === "custom") style.setProperty(`--${token}`, (store.preferences.palette ?? defaultPalette).colors[token]);
       else style.removeProperty(`--${token}`);
     }
+    const colors = getComputedStyle(document.documentElement);
+    style.setProperty("--rivet-cursor", themeCursor(colors.getPropertyValue("--accent").trim(), lightTheme ? "#ffffff" : "#121615"));
   }, [store.theme, store.preferences, lightTheme]);
   useEffect(() => {
     void i18n.changeLanguage(store.language);
@@ -257,21 +290,22 @@ export default function App() {
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   });
-  function openExample(method: "GET" | "POST") {
-    const post = method === "POST";
+  function openExample(method: "GET" | "POST" | "PATCH" | "QUERY") {
+    const writes = method === "POST" || method === "PATCH";
     const example = {
       ...newRequest(),
-      method,
-      url: `https://jsonplaceholder.typicode.com/posts${post ? "" : "/1"}`,
-      name: t(post ? "helpExamplePost" : "helpExampleGet"),
+      method: method === "QUERY" ? "GET" as const : method,
+      url: `https://jsonplaceholder.typicode.com/posts${method === "GET" || method === "PATCH" ? "/1" : ""}`,
+      name: t({ GET: "helpExampleGet", POST: "helpExamplePost", PATCH: "helpExamplePatch", QUERY: "helpExampleQuery" }[method]),
+      params: method === "QUERY" ? [pair("userId", "1")] : [],
       collection: t("helpExamples"),
-      headers: post ? [pair("Content-Type", "application/json")] : [],
-      body: post ? JSON.stringify({ title: "Hello from Rivet", userId: 1 }, null, 2) : "",
+      headers: writes ? [pair("Content-Type", "application/json")] : [],
+      body: writes ? JSON.stringify({ title: "Hello from Rivet", userId: 1 }, null, 2) : "",
     };
     store.importRequests([example]);
     store.open(example.id);
     setError("");
-    setSection(post ? "body" : "params");
+    setSection(writes ? "body" : "params");
     setModal(null);
   }
   let responseBody = response?.body || "";
@@ -282,7 +316,9 @@ export default function App() {
     try { return { value: parseJson(body) }; }
     catch { return undefined; }
   }, [response?.body, responseLanguage]);
-  const responseTab = selectedResponseTab === "jsonPreview" && !json ? "pretty" : selectedResponseTab;
+  const html = responseLanguage === "html" && Boolean(responseBody);
+  const responseTab = (selectedResponseTab === "jsonPreview" && !json) || (selectedResponseTab === "htmlPreview" && !html)
+    ? "pretty" : selectedResponseTab;
   const requestContentType = request?.headers.find(({ enabled, key }) => enabled && key.trim().toLowerCase() === "content-type")?.value;
   const requestLanguage = bodyLanguage(requestContentType, request?.body || "{");
   if (responseTab === "pretty" && responseLanguage === "json" && json) {
@@ -301,7 +337,12 @@ export default function App() {
   }
   const groups = [...new Set(store.requests.map((r) => r.collection))];
   return (
-    <div className={`app-shell ${sidebarOpen ? "sidebar-open" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
+    <div className={`app-shell ${sidebarOpen ? "sidebar-open" : ""} ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}
+      onContextMenu={(event) => {
+        if (modal || (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], .monaco-editor, .context-dismiss"))) return;
+        openContext(event);
+      }}
+      style={{ "--sidebar-width": `${store.preferences.sidebarWidth ?? 258}px` } as CSSProperties}>
       <a className="skip-link" href="#request-workspace" onClick={(event) => {
         event.preventDefault();
         closeSidebar(true);
@@ -369,10 +410,10 @@ export default function App() {
         <div className="wordmark">
           rivet<span className="version-badge">BETA</span>
         </div>
-        <div className="workspace-label">
+        <div className="workspace-label" tabIndex={0} onContextMenu={(event) => openContext(event)}>
           <span className="workspace-icon">R</span>
           <div>
-            <strong>{t("workspace")}</strong>
+            <strong>{store.workspaceName || t("workspace")}</strong>
             <small>{t("local")}</small>
           </div>
           <ChevronDown size={14} />
@@ -426,6 +467,7 @@ export default function App() {
                         key={r.id}
                         className={`request-item ${r.id === store.activeId ? "selected" : ""}`}
                         aria-current={r.id === store.activeId ? "true" : undefined}
+                        onContextMenu={(event) => openContext(event, r)}
                         onClick={() => {
                           store.open(r.id);
                           setError("");
@@ -523,6 +565,8 @@ export default function App() {
           {t("privacy")}
         </div>
       </aside>
+      {(!sidebarCollapsed || sidebarOpen) && <PanelDivider sidebar columns value={store.preferences.sidebarWidth ?? 258}
+        onChange={(sidebarWidth) => store.configure({ sidebarWidth })} />}
       <main id="request-workspace" tabIndex={-1} ref={workspace} inert={sidebarOpen}>
         <header className="topbar">
           <button
@@ -535,7 +579,7 @@ export default function App() {
             <Menu size={18} />
           </button>
           <div className="breadcrumb">
-            {t("workspace")}
+              {store.workspaceName || t("workspace")}
             <ChevronRight size={13} />
             {request && (
               <input
@@ -551,7 +595,7 @@ export default function App() {
               className="environment-button"
               onClick={() => setModal("environment")}
             >
-              <span className="online-dot" />
+              <EnvironmentIcon environment={environment} />
               {environment.name}
               <ChevronDown size={13} />
             </button>
@@ -896,7 +940,7 @@ export default function App() {
                 <>
                   <div className="response-toolbar">
                     <div className="segmented">
-                      {(["pretty", "jsonPreview", "raw", "headers"] as const).filter((s) => s !== "jsonPreview" || json).map((s) => (
+                      {(["pretty", "jsonPreview", "htmlPreview", "raw", "headers"] as const).filter((s) => (s !== "jsonPreview" || json) && (s !== "htmlPreview" || html)).map((s) => (
                         <button
                           className={responseTab === s ? "active" : ""}
                           aria-pressed={responseTab === s}
@@ -944,6 +988,8 @@ export default function App() {
                           setMapping({ value, path, name: (key ?? "response").replace(/[^\w-]/g, "_"), invalid: false });
                           setModal("map");
                         }} />
+                    ) : responseTab === "htmlPreview" ? (
+                      <HtmlPreview value={responseBody} />
                     ) : responseBody ? (
                       <Suspense fallback={<EditorSkeleton />}>
                         <CodeEditor
@@ -1009,7 +1055,7 @@ export default function App() {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="modal-overlay" />
-          <Dialog.Content className="modal"
+          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" ? "settings-dialog" : ""}`}
             onOpenAutoFocus={(event) => {
               modalOpener.current = document.activeElement as HTMLElement | null;
               if (!onboarding) return;
@@ -1030,7 +1076,7 @@ export default function App() {
                       ? "requestPreview"
                       : modal === "transfer"
                         ? "transfer"
-                        : modal === "help" ? "helpTitle" : modal === "profiles" ? (onboarding ? "profilePrompt" : "profiles") : modal === "map" ? "mapTitle" : "settings",
+                        : modal === "help" ? "helpTitle" : modal === "profiles" ? (onboarding ? "profilePrompt" : "profiles") : modal === "map" ? "mapTitle" : modal === "workspaceName" ? "renameWorkspace" : "settings",
                 )}
               </Dialog.Title>
               <Dialog.Close className="icon-button" aria-label={t("close")}>
@@ -1040,7 +1086,16 @@ export default function App() {
             <Dialog.Description className="muted small">
               {modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
             </Dialog.Description>
-            {modal === "settings" ? (
+            {modal === "workspaceName" ? (
+              <form className="profile-panel" onSubmit={(event) => {
+                event.preventDefault();
+                store.setWorkspaceName(workspaceDraft.trim());
+                closeModal();
+              }}>
+                <label>{t("workspaceName")}<input value={workspaceDraft} maxLength={64} onChange={(event) => setWorkspaceDraft(event.target.value)} /></label>
+                <button className="text-button action-button action-primary" type="submit">{t("done")}</button>
+              </form>
+            ) : modal === "settings" ? (
               <>
                 <Preferences />
                 <section className="settings-updates">
@@ -1094,6 +1149,8 @@ export default function App() {
                 <div className="example-actions">
                   <button className="text-button" onClick={() => openExample("GET")}>{t("helpExampleGet")}</button>
                   <button className="text-button" onClick={() => openExample("POST")}>{t("helpExamplePost")}</button>
+                  <button className="text-button" onClick={() => openExample("PATCH")}>{t("helpExamplePatch")}</button>
+                  <button className="text-button" onClick={() => openExample("QUERY")}>{t("helpExampleQuery")}</button>
                 </div>
                 <h3>{t("helpShortcuts")}</h3>
                 <dl>
@@ -1109,6 +1166,39 @@ export default function App() {
           </Dialog.Content>
         </Dialog.Portal>
       </Dialog.Root>
+      {context && <div className="context-dismiss" onMouseDown={(event) => {
+        if (event.target === event.currentTarget) setContext(null);
+      }}>
+        <div className="context-commands" role="group" aria-label={t("contextCommands")} ref={contextMenu}
+          style={{ left: `clamp(0px, ${context.x}px, calc(100vw - min(15rem, 94vw)))`, top: Math.max(0, context.y) }} onKeyDown={(event) => {
+            if (event.key === "Escape") { event.preventDefault(); setContext(null); contextOpener.current?.focus(); }
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+              const step = event.key === "ArrowDown" ? 1 : -1;
+              buttons[(buttons.indexOf(document.activeElement as HTMLButtonElement) + step + buttons.length) % buttons.length]?.focus();
+              event.preventDefault();
+            }
+          }}>
+          <button className="text-button" onClick={() => {
+            const request = context.request;
+            setContext(null);
+            if (request) {
+              store.open(request.id);
+              if (sidebarOpen) closeSidebar();
+              requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".request-name")?.select());
+            } else { setWorkspaceDraft(store.workspaceName); setModal("workspaceName"); }
+          }}><Code2 size={15} />{t(context.request ? "editRequest" : "renameWorkspace")}</button>
+          <button className="text-button" onClick={() => {
+            const request = context.request;
+            setContext(null);
+            if (!request) { store.add(); return; }
+            const copy = { ...structuredClone(request), id: crypto.randomUUID(), name: `${request.name} (${t("copy")})` };
+            store.importRequests([copy]);
+            store.open(copy.id);
+            if (sidebarOpen) closeSidebar(true);
+          }}>{context.request ? <Copy size={15} /> : <Plus size={15} />}{t(context.request ? "duplicateRequest" : "newRequest")}</button>
+        </div>
+      </div>}
       {notice && (
         <div className="toast">
           <div role="status"><CircleHelp size={15} aria-hidden="true" />{notice}</div>

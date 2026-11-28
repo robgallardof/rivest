@@ -145,7 +145,7 @@ export function parseImport(
     });
     out.environments = list(data.environments).map((v) => {
       const e = obj(v);
-      return env(str(e.name, "Imported"), entries(e.variables));
+      return { ...env(str(e.name, "Imported"), entries(e.variables)), ...readEnvironmentAppearance(e) };
     });
   } else if (
     data._postman_variable_scope === "environment" ||
@@ -570,3 +570,4 @@ export function exportWorkspace(
     },
   ];
 }
+import { readEnvironmentAppearance } from "./environment-appearance";

@@ -109,7 +109,7 @@ export default function CodeEditor({
         hideCursorInOverviewRuler: true,
         folding: true,
         tabSize: 2,
-        contextmenu: false,
+        contextmenu: true,
       }}
     />
   );

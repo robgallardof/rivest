@@ -38,7 +38,7 @@ export default function ProfilePanel({ onboarding, onFinish }: { onboarding: boo
 
   return <div className="profile-panel">
     {!active && <div className="profile-welcome-icon" aria-hidden="true"><UserRound size={24} /></div>}
-    {active && <label>
+    {active && <div className="active-profile-card"><span className="profile-welcome-icon" aria-hidden="true"><UserRound size={22} /></span><label>
       {t("profileActive")}
       <select value={active.id} onChange={(event) => {
         store.switchProfile(event.target.value);
@@ -47,7 +47,7 @@ export default function ProfilePanel({ onboarding, onFinish }: { onboarding: boo
       }}>
         {store.profiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name}</option>)}
       </select>
-    </label>}
+    </label></div>}
     <form onSubmit={(event) => {
       event.preventDefault();
       const result = profileName.safeParse(name);

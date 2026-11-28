@@ -4,6 +4,8 @@ import { useTranslation } from "react-i18next";
 import { useStore } from "../lib/store";
 import { mergeVariables } from "../lib/models";
 import PairEditor from "./PairEditor";
+import EnvironmentIcon from "./EnvironmentIcon";
+import { environmentIcons } from "../lib/environment-appearance";
 export default function EnvironmentManager() {
   const store = useStore(),
     { t } = useTranslation();
@@ -54,6 +56,15 @@ export default function EnvironmentManager() {
           store.saveEnvironment({ ...environment, name: e.target.value })
         }
       />
+      <div className="environment-appearance">
+        <EnvironmentIcon environment={environment} />
+        <label>{t("environmentColor")}<input type="color" value={environment.color ?? "#71ad82"}
+          onChange={(e) => store.saveEnvironment({ ...environment, color: e.target.value })} /></label>
+        <label>{t("environmentIcon")}<select value={environment.icon ?? "globe"}
+          onChange={(e) => store.saveEnvironment({ ...environment, icon: environmentIcons.find((icon) => icon === e.target.value) })}>
+          {environmentIcons.map((icon) => <option key={icon} value={icon}>{t(`environmentIcon_${icon}`)}</option>)}
+        </select></label>
+      </div>
       <div className="scope-tabs segmented">
         {(["environment", "globals", "locals", "resolved"] as const).map(
           (s) => (

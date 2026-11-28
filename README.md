@@ -58,9 +58,14 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 
 <a id="scope"></a>
 
-## <img src="assets/readme-builder/icons/shield.svg" width="24" height="24" alt="" /> Current scope
+## <img src="assets/readme-builder/icons/shield.svg" width="24" height="24" alt="" /> Use the workspace
 
-The desktop client runs HTTP requests. The browser preview is subject to CORS. Open the JSON tree on a valid response to explore objects and arrays, copy individual values or JSONPath, or map a value to a session variable. Collections and preferences are stored locally; history is session-only. Choose a local display name at first launch. Local profiles and custom themes can be imported or exported. Preferences shows the installed version and lets you check GitHub Releases manually or at launch, with user-controlled downloads. See the [workspace guide](docs/WORKSPACE.md) for the response mapper, history, and appearance settings. Press F1 for localized help and example requests. Preferences offers one application-wide font size, custom request timeouts, and a no-timeout mode. Drag the request/response divider or adjust it with the keyboard. Import previews report unsupported modes, and imported scripts never execute. Release installers for Windows, macOS, and Linux are not yet verified. Batch execution and counters are development work, not available from the current interface.
+1. Open an example with **F1** or select **New request**. Choose a method, enter the URL, then add parameters, headers, authorization or a body.
+2. Select an environment and reference its variables with `{{name}}`. Use **Ctrl/Command + Enter** to send.
+3. Inspect the status, headers and body. Open **JSON tree** to copy a typed value or its path, or map it to a session variable. For HTML, open **HTML preview**.
+4. Open **Preferences** to adjust the interface font size, theme, layout and request timeout. Drag the sidebar divider to resize Collections, Environments or History.
+
+Read the workspace guide in [English](docs/WORKSPACE.md) or [Español](docs/WORKSPACE.es.md).
 
 <p align="center"><img src="assets/readme-builder/kit/wave.svg" alt="" width="100%" /></p>
 
@@ -68,7 +73,11 @@ The desktop client runs HTTP requests. The browser preview is subject to CORS. O
 
 ## <img src="assets/readme-builder/icons/box.svg" width="24" height="24" alt="" /> Desktop builds
 
-Download the Windows installer or portable ZIP from [GitHub Releases](https://github.com/robgallardof/rivet/releases) once the release build is available. Rivet is free to use and redistribute under the included source-available license. Resale requires written permission. Build a Windows installer locally with the command below.
+Download a versioned Windows x64 installer or portable ZIP from [GitHub Releases](https://github.com/robgallardof/rivet/releases). Each release includes SHA256 checksums. The installer registers Rivet in Windows and removes its local data for the current Windows user during a regular uninstall. Export any profiles or requests you want to keep before uninstalling.
+
+See the [Windows signing notes](docs/WINDOWS-SIGNING.md) for publisher and SmartScreen details. Rivet is free to use and redistribute under the [license](LICENSE). Resale requires written permission.
+
+To build the installer locally, run:
 
 ~~~powershell
 pnpm run tauri build --bundles nsis

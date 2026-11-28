@@ -40,7 +40,7 @@ export type ApiResponse = {
   durationMs: number;
   size: number;
 };
-export type Environment = { id: string; name: string; variables: Pair[] };
+export type Environment = { id: string; name: string; variables: Pair[] } & import("./environment-appearance").EnvironmentAppearance;
 export type HistoryItem = {
   id: string;
   request: Request;

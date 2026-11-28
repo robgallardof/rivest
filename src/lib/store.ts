@@ -34,6 +34,8 @@ const initial = [
 const systemTheme = (): Theme => window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 
 type State = {
+  workspaceName: string;
+  setWorkspaceName: (value: string) => void;
   requests: Request[];
   activeId: string;
   openIds: string[];
@@ -81,6 +83,8 @@ function savedProfiles(s: State) {
 export const useStore = create<State>()(
   persist(
     (set) => ({
+      workspaceName: "",
+      setWorkspaceName: (workspaceName) => set({ workspaceName }),
       requests: initial,
       activeId: initial[0].id,
       openIds: [initial[0].id],

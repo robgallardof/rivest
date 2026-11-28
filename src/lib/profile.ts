@@ -27,13 +27,14 @@ const preferencesSchema = z.object({
   layout: z.enum(["stacked", "columns"]),
   fontSize: z.number().refine((value) => fontSizes.includes(value)),
   requestShare: z.number().min(25).max(75),
+  sidebarWidth: z.number().int().min(200).max(480).default(258),
   timeoutMs: z.number().int().min(0).max(MAX_TIMEOUT_MS),
   palette: paletteSchema.optional(),
   autoCheckUpdates: z.boolean().default(false),
 });
 export type Preferences = z.infer<typeof preferencesSchema>;
 export const defaultPreferences: Preferences = {
-  accent: "mint", density: "comfortable", layout: "stacked", fontSize: 13, requestShare: 45, timeoutMs: 30000, autoCheckUpdates: false,
+  accent: "mint", density: "comfortable", layout: "stacked", fontSize: 13, requestShare: 45, sidebarWidth: 258, timeoutMs: 30000, autoCheckUpdates: false,
 };
 export const profileName = z.string().trim().min(1).max(40);
 const profileSchema = z.object({

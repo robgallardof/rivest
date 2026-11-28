@@ -1,25 +1,29 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-const minimum = 25;
-const maximum = 75;
-const clamp = (value: number) => Math.round(Math.max(minimum, Math.min(maximum, value)));
-
-export default function PanelDivider({ columns, value, onChange }: {
+export default function PanelDivider({ columns, value, onChange, sidebar = false }: {
   columns: boolean;
   value: number;
   onChange: (value: number) => void;
+  sidebar?: boolean;
 }) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<number | null>(null);
+  const minimum = sidebar ? 200 : 25;
+  const maximum = sidebar ? 480 : 75;
+  const step = sidebar ? 16 : 5;
+  const clamp = (next: number) => Math.round(Math.max(minimum, Math.min(maximum, next)));
+  const setSize = (container: HTMLElement, next: number) => container.style.setProperty(
+    sidebar ? "--sidebar-width" : "--request-share", sidebar ? `${next}px` : `${next}%`,
+  );
 
   return (
     <div
-      className="panel-divider"
+      className={sidebar ? "panel-divider sidebar-divider" : "panel-divider"}
       role="separator"
       tabIndex={0}
-      aria-label={t("resizePanels")}
-      aria-controls="request-panel"
+      aria-label={t(sidebar ? "resizeSidebar" : "resizePanels")}
+      aria-controls={sidebar ? "request-sidebar" : "request-panel"}
       aria-orientation={columns ? "vertical" : "horizontal"}
       aria-valuemin={minimum}
       aria-valuemax={maximum}
@@ -27,7 +31,7 @@ export default function PanelDivider({ columns, value, onChange }: {
       onKeyDown={(event) => {
         const increase = columns ? "ArrowRight" : "ArrowDown";
         const decrease = columns ? "ArrowLeft" : "ArrowUp";
-        const next = { [increase]: value + 5, [decrease]: value - 5, Home: minimum, End: maximum }[event.key];
+        const next = { [increase]: value + step, [decrease]: value - step, Home: minimum, End: maximum }[event.key];
         if (next === undefined) return;
         event.preventDefault();
         onChange(clamp(next));
@@ -42,13 +46,13 @@ export default function PanelDivider({ columns, value, onChange }: {
         if (!divider.hasPointerCapture(event.pointerId) || !divider.parentElement) return;
         const bounds = divider.parentElement.getBoundingClientRect();
         const fraction = columns ? (event.clientX - bounds.left) / bounds.width : (event.clientY - bounds.top) / bounds.height;
-        const next = clamp(fraction * 100);
-        divider.parentElement.style.setProperty("--request-share", `${next}%`);
+        const next = clamp(sidebar ? event.clientX - (divider.previousElementSibling?.getBoundingClientRect().left ?? bounds.left) : fraction * 100);
+        setSize(divider.parentElement, next);
         setPreview(next);
       }}
       onLostPointerCapture={(event) => {
         if (preview !== null && preview !== value) onChange(preview);
-        else event.currentTarget.parentElement?.style.setProperty("--request-share", `${value}%`);
+        else if (event.currentTarget.parentElement) setSize(event.currentTarget.parentElement, value);
         setPreview(null);
       }}
     />
