@@ -1,6 +1,6 @@
 # HTTPS and transport diagnostics
 
-Rivet should keep certificate and hostname verification enabled. For a local API whose HTTPS certificate was signed by a private CA, provide the **public CA certificate** as PEM on that request and use a URL whose host is covered by the server certificate's Subject Alternative Name (SAN). For example, a certificate with only a DNS SAN for localhost does not cover 127.0.0.1. Do not paste a private key into the CA field. If the server asks Rivet for a client certificate, that requires mutual TLS (mTLS), a separate feature.
+Rivest should keep certificate and hostname verification enabled. For a local API whose HTTPS certificate was signed by a private CA, provide the **public CA certificate** as PEM on that request and use a URL whose host is covered by the server certificate's Subject Alternative Name (SAN). For example, a certificate with only a DNS SAN for localhost does not cover 127.0.0.1. Do not paste a private key into the CA field. If the server asks Rivest for a client certificate, that requires mutual TLS (mTLS), a separate feature.
 
 The staged delivery adds optional per-request CA input over Tauri IPC and improves transport errors. This is native desktop functionality, not an override for browser fetch. Review the integration patch and run its tests before marking the feature as shipped. It does not add trust to the OS, bypass validation, or implement mTLS.
 

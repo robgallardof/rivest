@@ -29,9 +29,18 @@ test.beforeEach(async ({ page }) => {
     }
   });
 });
+test("startup screen offers a retry if the app cannot initialize", async ({ page }) => {
+  await page.clock.install();
+  await page.route("**/assets/*.js", (route) => route.abort());
+  await page.goto("/");
+  await expect(page.locator("#startup-loader")).toBeVisible();
+  await page.clock.fastForward("00:15");
+  await expect(page.getByRole("button", { name: "Intentar de nuevo" })).toBeVisible();
+});
 test("onboarding supports accessible profile creation on a narrow screen", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto("/");
+  await expect(page.locator("#startup-loader")).toHaveCount(0);
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "Continuar sin perfil" })).toBeVisible();
   await dialog.getByRole("button", { name: "Crear perfil", exact: true }).click();
@@ -86,14 +95,14 @@ test("sends a request, displays JSON and records history", async ({ page }) => {
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ id: 1, title: "Rivet integration test" }),
+      body: JSON.stringify({ id: 1, title: "Rivest integration test" }),
     }),
   );
   await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(page.getByText("200 OK")).toBeVisible();
   await expect(
-    page.getByText("Rivet integration test", { exact: false }),
+    page.getByText("Rivest integration test", { exact: false }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Historial", exact: true }).click();
   await expect(
@@ -120,7 +129,7 @@ test("switches theme and language and persists preferences", async ({
   await openWorkspace(page);
   await page.getByRole("button", { name: "Preferencias", exact: true }).click();
   await page
-    .getByRole("combobox", { name: /Apariencia/ })
+    .getByRole("combobox", { name: /Modo de color/ })
     .selectOption("light");
   await page.getByRole("combobox", { name: /Idioma/ }).selectOption("en");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
@@ -134,6 +143,21 @@ test("switches theme and language and persists preferences", async ({
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 
+test("preserves the selected theme when switching color modes", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  const theme = page.getByRole("combobox", { name: "Tema", exact: true });
+  const mode = page.getByRole("combobox", { name: "Modo de color", exact: true });
+  await theme.selectOption("rose");
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "rose-dark");
+  await mode.selectOption("light");
+  await expect(theme).toHaveValue("rose");
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "rose");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "rose");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+});
+
 test("switches local profiles and transfers only their preferences", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("dialog", { name: "Elige tu nombre" })).toBeVisible();
@@ -142,7 +166,8 @@ test("switches local profiles and transfers only their preferences", async ({ pa
   await dialog.getByRole("button", { name: "Crear perfil" }).click();
   await expect(page.getByRole("button", { name: "Perfiles locales: Ana Luna" })).toBeVisible();
   await page.getByRole("button", { name: "Preferencias", exact: true }).click();
-  await page.getByRole("combobox", { name: /Apariencia/ }).selectOption("lavender");
+  await page.getByRole("combobox", { name: "Tema", exact: true }).selectOption("lavender");
+  await page.getByRole("combobox", { name: "Modo de color", exact: true }).selectOption("light");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Perfiles locales: Ana Luna" }).click();
   const download = page.waitForEvent("download");
@@ -159,14 +184,14 @@ test("switches local profiles and transfers only their preferences", async ({ pa
     name: "profile.json", mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify({ ...exported, profile: { ...exported.profile, name: "Perfil importado", theme: "ocean" } })),
   });
-  await expect(page.locator("html")).toHaveAttribute("data-palette", "ocean");
+  await expect(page.locator("html")).toHaveAttribute("data-palette", "ocean-light");
   await page.reload();
   await expect(page.getByRole("button", { name: "Perfiles locales: Perfil importado" })).toBeVisible();
 });
 
 test("checks versions on demand and presents a user-controlled download action", async ({ page }) => {
   let checks = 0;
-  await page.route("https://api.github.com/repos/robgallardof/rivet/releases/latest", (route) => {
+  await page.route("https://api.github.com/repos/robgallardof/rivest/releases/latest", (route) => {
     checks++;
     return route.fulfill({ json: { tag_name: "v99.0.1", draft: false, prerelease: false } });
   });
@@ -177,13 +202,13 @@ test("checks versions on demand and presents a user-controlled download action",
   expect(checks).toBe(0);
   await dialog.getByRole("button", { name: "Buscar actualizaciones", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "Abrir versión", exact: true })).toBeVisible();
-  await expect(dialog.getByRole("status").filter({ hasText: "Rivet v99.0.1" })).toBeVisible();
+  await expect(dialog.getByRole("status").filter({ hasText: "Rivest v99.0.1" })).toBeVisible();
   expect(checks).toBe(1);
 });
 
 test("applies palette and font size to Monaco on an open response", async ({ page }) => {
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
-    route.fulfill({ json: { title: "Rivet editor preferences" } }),
+    route.fulfill({ json: { title: "Rivest editor preferences" } }),
   );
   await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
@@ -196,12 +221,13 @@ test("applies palette and font size to Monaco on an open response", async ({ pag
   await expect(lines).toHaveCSS("font-size", "13px");
 
   await page.getByRole("button", { name: "Preferencias", exact: true }).click();
-  const theme = page.getByRole("combobox", { name: /Apariencia/ });
+  const theme = page.getByRole("combobox", { name: "Tema", exact: true });
   await theme.selectOption("midnight");
   await expect(page.locator(".app-shell")).toHaveCSS("cursor", /oxy-blue\/left_ptr\.cur/);
   await expect(background).toHaveCSS("background-color", "rgb(25, 38, 57)");
   await expect(jsonKey).toHaveCSS("color", "rgb(158, 214, 255)");
   await theme.selectOption("paper");
+  await page.getByRole("combobox", { name: "Modo de color", exact: true }).selectOption("light");
   await expect(background).toHaveCSS("background-color", "rgb(255, 253, 247)");
   await expect(jsonKey).toHaveCSS("color", "rgb(116, 80, 46)");
   await theme.selectOption("lavender");
@@ -249,7 +275,7 @@ test("opens a template with editable query parameters", async ({ page }) => {
 test("rechecks releases while visible only after opt-in and the cooldown", async ({ page }) => {
   await page.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
   let checks = 0;
-  await page.route("https://api.github.com/repos/robgallardof/rivet/releases/latest", (route) => {
+  await page.route("https://api.github.com/repos/robgallardof/rivest/releases/latest", (route) => {
     checks++;
     return route.fulfill({ json: { tag_name: "v99.0.1" } });
   });
@@ -328,7 +354,7 @@ test("expands an API response and copies a value and its JSONPath", async ({ pag
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.route("https://jsonplaceholder.typicode.com/**", (route) => route.fulfill({
     contentType: "application/json",
-    body: '{"users":[{"display.name":"Rivet user","id":9007199254740993}]}',
+    body: '{"users":[{"display.name":"Rivest user","id":9007199254740993}]}',
   }));
   await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
@@ -339,7 +365,7 @@ test("expands an API response and copies a value and its JSONPath", async ({ pag
   const path = '$["users"][0]["display.name"]';
   const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
   await tree.getByRole("button", { name: `Copiar valor en ${path}`, exact: true }).click();
-  await expect.poll(clipboard).toBe("Rivet user");
+  await expect.poll(clipboard).toBe("Rivest user");
   await tree.getByRole("button", { name: `Copiar ruta ${path}`, exact: true }).click();
   await expect.poll(clipboard).toBe(path);
   await tree.getByRole("button", { name: 'Copiar valor en $["users"][0]["id"]', exact: true }).click();
@@ -426,7 +452,7 @@ test("opens translated keyboard help and loads a runnable POST example", async (
   await expect(page.getByRole("dialog", { name: "Ayuda y atajos" })).toBeVisible();
   await page.getByRole("button", { name: /POST con un cuerpo JSON/ }).click();
   await expect(page.getByRole("textbox", { name: "URL" })).toHaveValue("https://jsonplaceholder.typicode.com/posts");
-  await expect(page.locator(".body-editor .view-lines")).toContainText("Hello from Rivet");
+  await expect(page.locator(".body-editor .view-lines")).toContainText("Hello from Rivest");
 });
 
 test("scales interface text and resizes or expands panels", async ({ page }) => {
@@ -540,7 +566,7 @@ test("keeps navigation accessible on mobile and captures both themes", async ({
   await page.getByLabel("Idioma").selectOption("en");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
-  await expect.poll(() => page.getByRole("img", { name: "Rivet", exact: true }).evaluate(
+  await expect.poll(() => page.getByRole("img", { name: "Rivest", exact: true }).evaluate(
     (image: HTMLImageElement) => image.naturalWidth,
   )).toBeGreaterThan(0);
   await page.locator("main").focus();

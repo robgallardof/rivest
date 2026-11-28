@@ -71,7 +71,7 @@ export default function TransferPanel() {
         <ArrowDownToLine size={24} />
         <h3>{t("bringWorkspace")}</h3>
         <p>
-          Postman v2 · Thunder Client · Insomnia v4 JSON · OpenAPI JSON · Rivet
+          Postman v2 · Thunder Client · Insomnia v4 JSON · OpenAPI JSON · Rivest
           · .env
         </p>
         <button className="send-button" onClick={() => file.current?.click()}>
@@ -167,7 +167,7 @@ export default function TransferPanel() {
             value={format}
             onChange={(e) => setFormat(e.target.value as ExportFormat)}
           >
-            <option value="rivet">Rivet workspace</option>
+            <option value="rivet">Rivest workspace</option>
             <option value="postman">
               Postman collection v2.1 + environments
             </option>

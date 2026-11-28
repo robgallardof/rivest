@@ -1,4 +1,4 @@
-# Rivet workspace guide
+# Rivest workspace guide
 
 ## Send your first request
 
@@ -24,12 +24,16 @@ English and Spanish cover the workspace, with Portuguese, French, German and Ita
 
 ## Versions and updates
 
-Preferences shows the running version and offers a manual GitHub Releases check. Enable the optional periodic check to receive a notification on launch or while Rivet is open when a newer stable release exists. Select **Open release** to review release notes and download the installer or portable archive in your browser. Rivet leaves download and installation to the user. Most preferences save automatically. A custom request timeout is applied explicitly.
+Preferences shows the running version and offers a manual GitHub Releases check. Enable the optional periodic check to receive a notification on launch or while Rivest is open when a newer stable release exists. Select **Open release** to review release notes and download the installer or portable archive in your browser. Rivest leaves download and installation to the user. Most preferences save automatically. A custom request timeout is applied explicitly.
 
-## Inspecting responses and customizing Rivet
+## Inspecting responses and customizing Rivest
 
 HTML responses offer a static, isolated preview alongside the source. The preview displays text, headings, lists, tables and other basic markup. It omits scripts, forms, styles from the response and external resources.
 
-Drag the divider beside the workspace sidebar, or focus it and use the arrow keys. Rivet saves the width with your preferences. Right-click the workspace name to rename it, or right-click a request to edit or duplicate it. Each environment can carry its own color and icon, and native workspace exports preserve both.
+Drag the divider beside the workspace sidebar, or focus it and use the arrow keys. Rivest saves the width with your preferences. Right-click the workspace name to rename it, or right-click a request to edit or duplicate it. Each environment can carry its own color and icon, and native workspace exports preserve both.
 
-The Windows NSIS uninstaller removes Rivet's data directories for the current Windows user. Exports saved outside those directories remain on disk. The installer’s update mode preserves app data.
+The Windows NSIS uninstaller removes Rivest's data directories for the current Windows user. Exports saved outside those directories remain on disk. The installer’s update mode preserves app data.
+# Upgrading from Rivet
+
+Rivest keeps the existing application identifier and profile data so current workspaces and settings remain available. The Windows installer name changed, so Windows may list an older Rivet installation separately. Export important data before removing an old installation: the older Rivet uninstaller can remove data shared with Rivest.
+

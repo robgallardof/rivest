@@ -28,7 +28,7 @@ const initial = [
   {
     ...example("Create a post", "{{base_url}}/posts", "POST"),
     headers: [pair("Content-Type", "application/json")],
-    body: '{\n  "title": "Hello from Rivet",\n  "body": "A little less friction.",\n  "userId": 1\n}',
+    body: '{\n  "title": "Hello from Rivest",\n  "body": "A little less friction.",\n  "userId": 1\n}',
   },
 ];
 const systemTheme = (): Theme => window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";

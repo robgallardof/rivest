@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { defaultPalette, defaultPreferences, exportPalette, exportProfile, parsePalette, parseProfile } from "./profile";
+import { changeColorMode, defaultPalette, defaultPreferences, exportPalette, exportProfile, isLightTheme, parsePalette, parseProfile, resolvePalette } from "./profile";
 import { jsonType, parseJson, stringifyJson } from "./json-data";
 
 describe("portable preferences", () => {
+  it("keeps a chosen theme when changing between light and dark variants", () => {
+    expect(isLightTheme("rose", undefined, "dark")).toBe(false);
+    expect(resolvePalette("rose", false)).toBe("rose-dark");
+    expect(resolvePalette("rose", true)).toBe("rose");
+    expect(resolvePalette("ocean", true)).toBe("ocean-light");
+    expect(changeColorMode("ocean", defaultPreferences, "light")).toEqual({ colorMode: "light" });
+  });
+  it("restores custom colors when switching back to a mode", () => {
+    const original = { ...defaultPreferences, palette: defaultPalette };
+    const light = { ...original, ...changeColorMode("custom", original, "light") };
+    expect(light.palette?.scheme).toBe("light");
+    expect(changeColorMode("custom", light, "dark").palette).toEqual(defaultPalette);
+  });
   it("round-trips a Portuguese profile with an imported palette", () => {
     const palette = parsePalette(exportPalette(defaultPalette));
     const profile = { name: "Luna", theme: "custom", language: "pt", preferences: { ...defaultPreferences, palette } } as const;

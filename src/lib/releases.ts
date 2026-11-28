@@ -3,7 +3,7 @@ import { invoke, isTauri } from "./bridge";
 import { executeRequest } from "./transport";
 
 export const appVersion = manifest.version;
-const repo = "https://github.com/robgallardof/rivet";
+const repo = "https://github.com/robgallardof/rivest";
 const externalPages = { releases: `${repo}/releases/latest`, issues: `${repo}/issues`, website: "https://robertogallardo.dev/" };
 type ExternalPage = keyof typeof externalPages;
 
@@ -28,8 +28,8 @@ export function newerStableVersion(tag: string, installed = appVersion) {
 
 export async function checkRelease(signal: AbortSignal) {
   const response = await executeRequest({
-    method: "GET", url: "https://api.github.com/repos/robgallardof/rivet/releases/latest", body: "",
-    headers: [["Accept", "application/vnd.github+json"], ["User-Agent", `Rivet/${appVersion}`]], timeoutMs: 10000,
+    method: "GET", url: "https://api.github.com/repos/robgallardof/rivest/releases/latest", body: "",
+    headers: [["Accept", "application/vnd.github+json"], ["User-Agent", `Rivest/${appVersion}`]], timeoutMs: 10000,
   }, signal);
   if (response.status === 404) return null;
   if (response.status !== 200) throw new Error("Release check failed");

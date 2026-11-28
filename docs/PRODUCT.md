@@ -4,7 +4,7 @@ Objetivo: un cliente gratuito, local y extensible que destaque por claridad, mig
 
 ## Evidencia consultada — 27 de noviembre de 2026
 
-| Producto | Evidencia | Implicación para Rivet |
+| Producto | Evidencia | Implicación para Rivest |
 | --- | --- | --- |
 | Postman | [Sus planes de 2026 incluyen ejecuciones manuales ilimitadas](https://learning.postman.com/docs/billing/resource-usage/) | Un runner ilimitado es una base competitiva, no una novedad exclusiva. |
 | Thunder Client | [Variables globales y locales reservadas a planes de pago](https://docs.thunderclient.com/features/environments) | Ofrecerlas gratis, con origen visible y overrides privados. |

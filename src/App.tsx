@@ -60,7 +60,7 @@ import { parseJson, stringifyJson } from "./lib/json-data";
 import HtmlPreview from "./components/HtmlPreview";
 import EnvironmentIcon from "./components/EnvironmentIcon";
 import { cursorSet } from "./lib/theme-cursor";
-import { defaultPalette, paletteTokens } from "./lib/profile";
+import { changeColorMode, defaultPalette, paletteTokens, resolvePalette } from "./lib/profile";
 import { appVersion, checkRelease, openExternalPage } from "./lib/releases";
 import TransferPanel from "./components/TransferPanel";
 import ProfilePanel from "./components/ProfilePanel";
@@ -71,7 +71,7 @@ export default function App() {
   const store = useStore();
   const { t, i18n } = useTranslation();
   const activeProfile = store.profiles.find((profile) => profile.id === store.activeProfileId);
-  const lightTheme = isLightTheme(store.theme, store.preferences.palette?.scheme);
+  const lightTheme = isLightTheme(store.theme, store.preferences.palette?.scheme, store.preferences.colorMode);
   const initials = activeProfile?.name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join("").toLocaleUpperCase() ?? "R";
   const request = store.requests.find((r) => r.id === store.activeId);
   const environment = store.environments.find(
@@ -207,7 +207,7 @@ export default function App() {
   };
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = lightTheme ? "light" : "dark";
-    document.documentElement.dataset.palette = store.theme;
+    document.documentElement.dataset.palette = resolvePalette(store.theme, lightTheme);
     document.documentElement.dataset.accent = store.preferences.accent;
     document.documentElement.dataset.density = store.preferences.density;
     document.documentElement.dataset.fontSize = String(store.preferences.fontSize);
@@ -303,7 +303,7 @@ export default function App() {
       params: method === "QUERY" ? [pair("userId", "1")] : [],
       collection: t("helpExamples"),
       headers: writes ? [pair("Content-Type", "application/json")] : [],
-      body: writes ? JSON.stringify({ title: "Hello from Rivet", userId: 1 }, null, 2) : "",
+      body: writes ? JSON.stringify({ title: "Hello from Rivest", userId: 1 }, null, 2) : "",
     };
     store.importRequests([example]);
     store.open(example.id);
@@ -359,7 +359,7 @@ export default function App() {
         />
       )}
       <nav className="rail" aria-label={t("workspaceNavigation")}>
-        <div className="brand-mark"><img src="/rivet.svg" width="32" height="32" alt="Rivet" /></div>
+        <div className="brand-mark"><img src="/rivet.svg" width="32" height="32" alt="Rivest" /></div>
         <button
           className={
             navigation === "collections" ? "rail-button active" : "rail-button"
@@ -393,7 +393,7 @@ export default function App() {
           className="rail-button"
           aria-label={t("theme")}
           onClick={() =>
-            store.setTheme(lightTheme ? "dark" : "light")
+            store.configure(changeColorMode(store.theme, store.preferences, lightTheme ? "dark" : "light"))
           }
         >
           {!lightTheme ? <Sun size={20} /> : <Moon size={20} />}
@@ -411,7 +411,7 @@ export default function App() {
       </nav>
       <aside className="sidebar" id="request-sidebar" ref={sidebar} aria-label={t(navigation)}>
         <div className="wordmark">
-          rivet<span className="version-badge">BETA</span>
+          rivest<span className="version-badge">BETA</span>
         </div>
         <div className="workspace-label" tabIndex={0} onContextMenu={(event) => openContext(event)}>
           <span className="workspace-icon">R</span>

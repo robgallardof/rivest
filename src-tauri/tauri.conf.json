@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Rivet",
+  "productName": "Rivest",
   "version": "1.0.0",
   "identifier": "dev.rivet.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Rivet — API workspace",
+        "title": "Rivest — API workspace",
         "width": 1440,
         "height": 940,
         "minWidth": 420,

@@ -39,7 +39,7 @@ fn launch(app: tauri::AppHandle) -> Result<(), String> {
         return Err("Installation has not completed.".into());
     }
     let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
-        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Rivet")
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Rivest")
         .map_err(|error| error.to_string())?;
     let location: String = key.get_value("InstallLocation").map_err(|error| error.to_string())?;
     let executable = std::path::Path::new(location.trim_matches('"')).join("rivet.exe");
@@ -107,5 +107,5 @@ fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![install, version, launch, close_installer])
         .run(tauri::generate_context!())
-        .expect("Unable to start the Rivet installer");
+        .expect("Unable to start the Rivest installer");
 }

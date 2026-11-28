@@ -1,4 +1,4 @@
-# Guía de Rivet
+# Guía de Rivest
 
 ## Envía tu primera solicitud
 
@@ -24,6 +24,6 @@ El tema **Personalizado** permite editar los colores de la interfaz y de la sint
 
 ## Actualiza o desinstala en Windows
 
-Desde **Preferencias** puedes buscar versiones manualmente o habilitar avisos periódicos. Abre la publicación de GitHub para descargar el instalador o ZIP. La desinstalación normal elimina los datos locales de Rivet del usuario actual de Windows. Las exportaciones guardadas fuera de los directorios de Rivet siguen disponibles.
+Desde **Preferencias** puedes buscar versiones manualmente o habilitar avisos periódicos. Abre la publicación de GitHub para descargar el instalador o ZIP. La desinstalación normal elimina los datos locales de Rivest del usuario actual de Windows. Las exportaciones guardadas fuera de los directorios de Rivest siguen disponibles.
 
 [English guide](WORKSPACE.md)

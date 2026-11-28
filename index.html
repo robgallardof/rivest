@@ -5,10 +5,33 @@
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
     <meta name="theme-color" content="#141617" />
     <link rel="icon" href="/rivet.svg" type="image/svg+xml" />
-    <title>Rivet — API workspace</title>
+    <style>
+      #startup-loader{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:#101916;color:#edf6d9;font-family:Poppins,"Segoe UI",sans-serif}
+      #startup-loader[hidden]{display:none}
+      .startup-inner{text-align:center;padding:24px;max-width:360px}
+      .startup-logo{width:96px;height:96px;display:block;margin:0 auto 20px}
+      .startup-name{font-size:27px;font-weight:600;letter-spacing:-.06em;margin:0}
+      .startup-status{font-size:13px;color:#a8b8ac;margin:12px 0 0;line-height:1.5}
+      .startup-track{width:116px;height:3px;background:#2f4136;border-radius:4px;overflow:hidden;margin:24px auto 0}
+      .startup-track::after{content:"";display:block;width:45%;height:100%;background:#c9f081;animation:startup-progress 1.25s ease-in-out infinite alternate}
+      .startup-retry{margin-top:18px;border:1px solid #55705c;background:#1a2921;color:#edf6d9;border-radius:8px;padding:9px 16px;font:inherit;cursor:pointer}
+      @keyframes startup-progress{from{transform:translateX(0)}to{transform:translateX(125%)}}
+      @media(prefers-reduced-motion:reduce){.startup-track::after{animation:none;width:100%}}
+    </style>
+    <title>Rivest — API workspace</title>
   </head>
   <body>
+    <div id="startup-loader" role="status" aria-live="polite">
+      <div class="startup-inner">
+        <img class="startup-logo" src="/rivet.svg" alt="" />
+        <p class="startup-name">rivest</p>
+        <p id="startup-status" class="startup-status">Starting your workspace…</p>
+        <div class="startup-track" aria-hidden="true"></div>
+        <button id="startup-retry" class="startup-retry" type="button" hidden>Try again</button>
+      </div>
+    </div>
     <div id="root"></div>
+    <script src="/startup.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

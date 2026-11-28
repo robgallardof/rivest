@@ -1,12 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Rivet Installer",
+  "productName": "Rivest Installer",
   "version": "1.0.0",
   "identifier": "dev.rivet.installer",
   "build": { "frontendDist": "../ui" },
   "app": {
     "withGlobalTauri": true,
-    "windows": [{ "title": "Install Rivet", "width": 920, "height": 640, "minWidth": 720, "minHeight": 560, "center": true, "resizable": true, "backgroundColor": "#101916" }],
+    "windows": [{ "title": "Install Rivest", "width": 920, "height": 640, "minWidth": 720, "minHeight": 560, "center": true, "resizable": true, "backgroundColor": "#101916" }],
     "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost" }
   },
   "bundle": { "active": false, "icon": ["../../src-tauri/icons/icon.ico"] }

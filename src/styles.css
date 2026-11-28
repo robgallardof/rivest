@@ -1926,6 +1926,20 @@ main {
   --syntax-keyword: #654184;
 }
 :root[data-palette="rose"][data-accent="mint"] { --accent: #8c315b; }
+:root[data-palette="rose-dark"] {
+  --bg: #23151d; --panel: #2d1c26; --sidebar: #281922; --rail: #1b1117;
+  --input: #36212d; --line: #543543; --text: #f8e7ef; --muted: #c6a9b8;
+  --subtle: #b693a5; --panel-hover: #412735;
+  --syntax-key: #f2aecb; --syntax-string: #a7dbc0; --syntax-number: #f1c29c; --syntax-keyword: #d3b9f3;
+}
+:root[data-palette="rose-dark"][data-accent="mint"] { --accent: #f2aecb; --accent-text: #351822; }
+:root[data-palette="ocean-light"] {
+  --bg: #eef8fa; --panel: #f9feff; --sidebar: #e1f1f5; --rail: #d6eaf0;
+  --input: #fff; --line: #bcd8df; --text: #183741; --muted: #4e6c75;
+  --subtle: #587781; --panel-hover: #d9edf1;
+  --syntax-key: #24687b; --syntax-string: #236f60; --syntax-number: #8b5426; --syntax-keyword: #555186;
+}
+:root[data-palette="ocean-light"][data-accent="mint"] { --accent: #24687b; --accent-text: #fff; }
 
 :root[data-palette="lavender"] {
   --bg: #f6f2fe;

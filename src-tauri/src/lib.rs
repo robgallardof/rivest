@@ -58,8 +58,8 @@ enum PublicPage {
 #[tauri::command]
 fn open_public_page(page: PublicPage) -> Result<(), String> {
     let url = match page {
-        PublicPage::Releases => "https://github.com/robgallardof/rivet/releases/latest",
-        PublicPage::Issues => "https://github.com/robgallardof/rivet/issues",
+        PublicPage::Releases => "https://github.com/robgallardof/rivest/releases/latest",
+        PublicPage::Issues => "https://github.com/robgallardof/rivest/issues",
         PublicPage::Website => "https://robertogallardo.dev/",
     };
     #[cfg(target_os = "windows")]
@@ -92,5 +92,5 @@ pub fn run() {
             open_public_page
         ])
         .run(tauri::generate_context!())
-        .expect("Rivet failed to start");
+        .expect("Rivest failed to start");
 }

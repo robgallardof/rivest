@@ -13,7 +13,7 @@ Introduce a Rust repository backed by SQLite with versioned migrations, transact
 - Bruno: Git-friendly collection files, CLI, environment overrides, JSON/CSV runner and CI reports. Start with deterministic, versioned files and an exit code driven by assertions.
 - Insomnia: GraphQL introspection, WebSocket, SSE and gRPC; OAuth 2.0 PKCE, cookies, multipart, and mTLS. Ship each protocol with a local fixture and platform smoke test.
 - Postman and Thunder Client: collection-level defaults, data-driven runs, import/export fidelity, and OpenAPI workflows. Test real fixtures and report unsupported fields before committing an import. Add Insomnia v5 and Bruno adapters.
-- Rivet: prioritize a side-by-side environment diff with volatile-field filters, a variable origin inspector, and reproducible cases with redacted inputs. Keep core local workflows free and account-free.
+- Rivest: prioritize a side-by-side environment diff with volatile-field filters, a variable origin inspector, and reproducible cases with redacted inputs. Keep core local workflows free and account-free.
 
 ## Release gate
 

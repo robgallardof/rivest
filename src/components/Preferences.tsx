@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MAX_TIMEOUT_MS } from "../lib/models";
-import { cursorStyles, fontSizes, type CursorStyle, type Language } from "../lib/profile";
+import { changeColorMode, cursorStyles, fontSizes, isLightTheme, type ColorMode, type CursorStyle, type Language } from "../lib/profile";
 import PaletteEditor from "./PaletteEditor";
 import { themes, useStore, type Theme } from "../lib/store";
 
@@ -17,14 +17,24 @@ export default function Preferences() {
   return (
     <div className="preferences">
       <label>
-        {t("theme")}
+        {t("colorMode")}
         <select
-          value={s.theme}
-          onChange={(e) => s.setTheme(e.target.value as Theme)}
+          value={isLightTheme(s.theme, s.preferences.palette?.scheme, s.preferences.colorMode) ? "light" : "dark"}
+          onChange={(e) => s.configure(changeColorMode(s.theme, s.preferences, e.target.value as ColorMode))}
         >
-          {themes.map((theme) => (
-            <option value={theme} key={theme}>{t(theme)}</option>
-          ))}
+          <option value="dark">{t("dark")}</option>
+          <option value="light">{t("light")}</option>
+        </select>
+      </label>
+      <label>
+        {t("visualTheme")}
+        <select value={s.theme === "light" ? "dark" : s.theme} onChange={(event) => {
+          const mode = isLightTheme(s.theme, s.preferences.palette?.scheme, s.preferences.colorMode) ? "light" : "dark";
+          const next = event.target.value as Theme;
+          s.setTheme(next);
+          s.configure({ ...changeColorMode(next, s.preferences, mode), accent: "mint" });
+        }}>
+          {themes.filter((theme) => theme !== "light").map((theme) => <option value={theme} key={theme}>{theme === "dark" ? "Rivest" : t(theme)}</option>)}
         </select>
       </label>
       {s.theme === "custom" && <PaletteEditor />}
@@ -46,23 +56,6 @@ export default function Preferences() {
           <option value="it">Italiano</option>
           <option value="pt">Português</option>
           <option value="fr">Français</option>
-        </select>
-      </label>
-      <label>
-        {t("accent")}
-        <select
-          value={s.preferences.accent}
-          onChange={(e) =>
-            s.configure({
-              accent: e.target.value as typeof s.preferences.accent,
-            })
-          }
-        >
-          {(["mint", "blue", "amber"] as const).map((v) => (
-            <option key={v} value={v}>
-              {t(v)}
-            </option>
-          ))}
         </select>
       </label>
       <label>

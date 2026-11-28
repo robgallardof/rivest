@@ -37,6 +37,7 @@ export default function CodeEditor({
   const theme = useStore((s) => s.theme);
   const accent = useStore((s) => s.preferences.accent);
   const customPalette = useStore((s) => s.preferences.palette);
+  const colorMode = useStore((s) => s.preferences.colorMode);
   const fontSize = useStore((s) => s.preferences.fontSize);
   useEffect(() => {
     void document.fonts.load('13px Poppins').then(() => monaco.editor.remeasureFonts()).catch(() => {});
@@ -50,7 +51,7 @@ export default function CodeEditor({
         : value;
     };
     monaco.editor.defineTheme(editorTheme, {
-      base: isLightTheme(theme, customPalette?.scheme) ? "vs" : "vs-dark",
+      base: isLightTheme(theme, customPalette?.scheme, colorMode) ? "vs" : "vs-dark",
       inherit: false,
       rules: Object.entries({
         "": "--text",
@@ -87,7 +88,7 @@ export default function CodeEditor({
       },
     });
     monaco.editor.setTheme(editorTheme);
-  }, [theme, accent, customPalette]);
+  }, [theme, accent, customPalette, colorMode]);
 
   return (
     <Editor

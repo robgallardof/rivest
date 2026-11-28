@@ -124,7 +124,7 @@ export function parseImport(
   }
   const data = obj(JSON.parse(text));
   if (data.format === "rivet") {
-    out.format = "Rivet";
+    out.format = "Rivest";
     out.requests = list(data.requests).map((v) => {
       const r = obj(v);
       return makeRequest({
@@ -335,7 +335,7 @@ export function parseImport(
     );
   } else
     throw Error(
-      "Unsupported format. Use Rivet, Postman v2, Thunder Client, Insomnia v4 JSON, OpenAPI JSON or .env.",
+      "Unsupported format. Use Rivest, Postman v2, Thunder Client, Insomnia v4 JSON, OpenAPI JSON or .env.",
     );
   if (out.requests.length > 5000) throw Error("Import exceeds 5000 requests");
   if (!out.requests.length && !out.environments.length)
@@ -398,7 +398,7 @@ export function exportWorkspace(
         filename: "rivet.postman_collection.json",
         data: {
           info: {
-            name: "Rivet workspace",
+            name: "Rivest workspace",
             schema:
               "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
           },
@@ -458,7 +458,7 @@ export function exportWorkspace(
         filename: "rivet.thunder-collection.json",
         data: {
           client: "Thunder Client",
-          collectionName: "Rivet workspace",
+          collectionName: "Rivest workspace",
           collectionId,
           version: "1.2",
           folders: groups,
@@ -522,7 +522,7 @@ export function exportWorkspace(
           {
             _id: workspaceId,
             _type: "workspace",
-            name: "Rivet workspace",
+            name: "Rivest workspace",
             scope: "collection",
           },
           ...clean.map((r) => ({

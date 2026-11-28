@@ -1,17 +1,18 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { defaultPalette, exportPalette, paletteTokens, parsePalette } from "../lib/profile";
+import { changeColorMode, defaultPalette, exportPalette, paletteTokens, parsePalette } from "../lib/profile";
 import { useStore } from "../lib/store";
 
 export default function PaletteEditor() {
   const { t } = useTranslation();
   const palette = useStore((s) => s.preferences.palette) ?? defaultPalette;
   const configure = useStore((s) => s.configure);
+  const preferences = useStore((s) => s.preferences);
   const fileInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState(false);
   return <fieldset className="palette-editor">
     <legend>{t("themeCustom")}</legend>
-    <label>{t("baseStyle")}<select value={palette.scheme} onChange={(event) => configure({ palette: { ...palette, scheme: event.target.value === "light" ? "light" : "dark" } })}>
+    <label>{t("baseStyle")}<select value={palette.scheme} onChange={(event) => configure(changeColorMode("custom", preferences, event.target.value === "light" ? "light" : "dark"))}>
       <option value="dark">{t("dark")}</option><option value="light">{t("light")}</option>
     </select></label>
     <div className="palette-choices">
@@ -36,7 +37,8 @@ export default function PaletteEditor() {
       if (!file) return;
       try {
         if (file.size > 16 * 1024) throw new Error("Theme file too large");
-        configure({ palette: parsePalette(await file.text()) });
+        const imported = parsePalette(await file.text());
+        configure({ palette: imported, colorMode: imported.scheme });
         setError(false);
       } catch { setError(true); }
     }} />

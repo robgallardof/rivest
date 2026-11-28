@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "Rivet",
+  "name": "Rivest",
   "theme": "ocean",
   "documents": [
     {
@@ -13,13 +13,13 @@
           "id": "preview",
           "title": "Workspace preview",
           "icon": "layers",
-          "body": "<p align=\"center\"><img src=\"public/rivet.svg\" width=\"112\" alt=\"Rivet logo\"></p>\n\n<!-- kit:capabilities -->\n<!-- /kit:capabilities -->\n\n<picture>\n  <source media=\"(prefers-color-scheme: dark)\" srcset=\"docs/screenshots/desktop-dark.png\">\n  <img src=\"docs/screenshots/desktop-light.png\" alt=\"Rivet request editor and response panel\">\n</picture>\n\n<p align=\"center\"><img src=\"docs/screenshots/mobile-dark.png\" width=\"320\" alt=\"Compact Rivet layout with the request editor above the response panel\"></p>"
+          "body": "<p align=\"center\"><img src=\"public/rivet.svg\" width=\"112\" alt=\"Rivest logo\"></p>\n\n<!-- kit:capabilities -->\n<!-- /kit:capabilities -->\n\n<picture>\n  <source media=\"(prefers-color-scheme: dark)\" srcset=\"docs/screenshots/desktop-dark.png\">\n  <img src=\"docs/screenshots/desktop-light.png\" alt=\"Rivest request editor and response panel\">\n</picture>\n\n<p align=\"center\"><img src=\"docs/screenshots/mobile-dark.png\" width=\"320\" alt=\"Compact Rivest layout with the request editor above the response panel\"></p>"
         },
         {
           "id": "start",
           "title": "Run locally",
           "icon": "rocket",
-          "body": "Use Node.js 24, pnpm 12, stable Rust, and the desktop build prerequisites for your platform.\n\n```sh\npnpm install\npnpm run tauri dev\n```\n\nOn Windows, `Launch-Rivet.cmd` opens the local release build. Create it with `pnpm run tauri build --no-bundle`."
+          "body": "Use Node.js 24, pnpm 12, stable Rust, and the desktop build prerequisites for your platform.\n\n```sh\npnpm install\npnpm run tauri dev\n```\n\nOn Windows, `Launch-Rivest.cmd` opens the local release build. Create it with `pnpm run tauri build --no-bundle`."
         },
         {
           "id": "verify",
@@ -37,7 +37,7 @@
           "id": "installers",
           "title": "Desktop builds",
           "icon": "box",
-          "body": "Download a versioned Windows x64 installer or portable ZIP from [GitHub Releases](https://github.com/robgallardof/rivet/releases). Each release includes SHA256 checksums. The installer registers Rivet in Windows and removes its local data for the current Windows user during a regular uninstall. Export any profiles or requests you want to keep before uninstalling.\n\nSee the [Windows signing notes](docs/WINDOWS-SIGNING.md) for publisher and SmartScreen details. Rivet is free to use and redistribute under the [license](LICENSE). Resale requires written permission.\n\nTo build the installer locally, run:\n\n~~~powershell\npnpm run tauri build --bundles nsis\n~~~"
+          "body": "Download a versioned Windows x64 installer from [GitHub Releases](https://github.com/robgallardof/rivest/releases). Each release includes SHA256 checksums. Portable builds are paused while a reported startup issue is investigated. The installer registers Rivest in Windows and removes its local data for the current Windows user during a regular uninstall. Export any profiles or requests you want to keep before uninstalling.\n\nSee the [Windows signing notes](docs/WINDOWS-SIGNING.md) for publisher and SmartScreen details. Rivest is free to use and redistribute under the [license](LICENSE). Resale requires written permission.\n\nThe Windows release workflow builds the modern installer. Running `pnpm run tauri build --bundles nsis` locally builds its internal NSIS payload, not the complete installer interface."
         }
       ]
     }

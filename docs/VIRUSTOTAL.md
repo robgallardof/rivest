@@ -7,7 +7,7 @@ Create the repository Actions secret `VIRUSTOTAL_API_KEY` for new Windows releas
 For a local scan with Node.js, create an ignored `.env.virustotal` containing `VIRUSTOTAL_API_KEY=<your key>` and run:
 
 ```powershell
-node --env-file=.env.virustotal scripts/virustotal-release.mjs path/to/rivet.exe path/to/setup.exe
+pnpm exec node --env-file=.env.virustotal scripts/virustotal-release.mjs path/to/rivet.exe path/to/setup.exe
 ```
 
 The generated `virustotal-notes.md` contains links and available results. VirusTotal submissions are shared with the community; submit only distributable files. API quotas and service terms apply. Never commit the key or share it in messages.
