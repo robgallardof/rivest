@@ -29,6 +29,21 @@ test.beforeEach(async ({ page }) => {
     }
   });
 });
+test("persists the selected cursor and keeps the save status aligned", async ({ page }) => {
+  await openWorkspace(page);
+  const saved = page.locator(".autosaved");
+  const tab = page.locator(".section-tabs > button").first();
+  const savedBox = await saved.boundingBox();
+  const tabBox = await tab.boundingBox();
+  expect(savedBox).not.toBeNull();
+  expect(tabBox).not.toBeNull();
+  expect(Math.abs((savedBox!.y + savedBox!.height / 2) - (tabBox!.y + tabBox!.height / 2))).toBeLessThan(3);
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  await page.getByRole("combobox", { name: "Cursor del mouse" }).selectOption("cherry");
+  await expect(page.locator("html")).toHaveCSS("--rivet-cursor-default", /oxy-cherry\/left_ptr\.cur/);
+  await page.reload();
+  await expect(page.locator("html")).toHaveCSS("--rivet-cursor-default", /oxy-cherry\/left_ptr\.cur/);
+});
 async function openWorkspace(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Continuar sin perfil", exact: true }).click();
@@ -151,7 +166,7 @@ test("applies palette and font size to Monaco on an open response", async ({ pag
   await page.getByRole("button", { name: "Preferencias", exact: true }).click();
   const theme = page.getByRole("combobox", { name: /Apariencia/ });
   await theme.selectOption("midnight");
-  await expect(page.locator(".app-shell")).toHaveCSS("cursor", /data:image\/svg\+xml/);
+  await expect(page.locator(".app-shell")).toHaveCSS("cursor", /oxy-blue\/left_ptr\.cur/);
   await expect(background).toHaveCSS("background-color", "rgb(25, 38, 57)");
   await expect(jsonKey).toHaveCSS("color", "rgb(158, 214, 255)");
   await theme.selectOption("paper");

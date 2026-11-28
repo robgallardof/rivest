@@ -7,6 +7,8 @@ export const isLightTheme = (theme: Theme, scheme?: "dark" | "light") => theme =
   ? scheme === "light"
   : ["light", "paper", "mist", "rose", "lavender", "sand", "jade", "ivory"].includes(theme);
 export const fontSizes = [12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24, 26, 28, 32];
+export const cursorStyles = ["auto", "system", "black", "blue", "bluecurve", "brown", "cherry", "chrome"] as const;
+export type CursorStyle = (typeof cursorStyles)[number];
 export const languages = ["en", "es", "pt", "fr", "de", "it"] as const;
 export type Language = (typeof languages)[number];
 
@@ -31,10 +33,11 @@ const preferencesSchema = z.object({
   timeoutMs: z.number().int().min(0).max(MAX_TIMEOUT_MS),
   palette: paletteSchema.optional(),
   autoCheckUpdates: z.boolean().default(false),
+  cursorStyle: z.enum(cursorStyles).default("auto"),
 });
 export type Preferences = z.infer<typeof preferencesSchema>;
 export const defaultPreferences: Preferences = {
-  accent: "mint", density: "comfortable", layout: "stacked", fontSize: 13, requestShare: 45, sidebarWidth: 258, timeoutMs: 30000, autoCheckUpdates: false,
+  accent: "mint", density: "comfortable", layout: "stacked", fontSize: 13, requestShare: 45, sidebarWidth: 258, timeoutMs: 30000, autoCheckUpdates: false, cursorStyle: "auto",
 };
 export const profileName = z.string().trim().min(1).max(40);
 const profileSchema = z.object({

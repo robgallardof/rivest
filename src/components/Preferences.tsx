@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MAX_TIMEOUT_MS } from "../lib/models";
-import { fontSizes, type Language } from "../lib/profile";
+import { cursorStyles, fontSizes, type CursorStyle, type Language } from "../lib/profile";
 import PaletteEditor from "./PaletteEditor";
 import { themes, useStore, type Theme } from "../lib/store";
 
@@ -28,6 +28,12 @@ export default function Preferences() {
         </select>
       </label>
       {s.theme === "custom" && <PaletteEditor />}
+      <label>
+        {t("cursorStyle")}
+        <select value={s.preferences.cursorStyle ?? "auto"} onChange={(event) => s.configure({ cursorStyle: event.target.value as CursorStyle })}>
+          {cursorStyles.map((style) => <option key={style} value={style}>{t(`cursor_${style}`)}</option>)}
+        </select>
+      </label>
       <label>
         {t("language")}
         <select

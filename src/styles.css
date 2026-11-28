@@ -653,8 +653,10 @@ main {
   display: flex;
   align-items: center;
   gap: 4px;
-  padding-bottom: 12px;
+  padding: 0.4rem 0 0.55rem;
   white-space: nowrap;
+  align-self: stretch;
+  flex: 0 0 auto;
 }
 .request-content {
   flex: 1;
@@ -2026,6 +2028,8 @@ main {
 .section-tabs { flex-wrap: wrap; overflow: visible; align-content: start; gap: 0 0.9rem; }
 .section-tabs > button { padding: 0.4rem 0.1rem 0.55rem; min-height: 32px; }
 .section-tabs > .section-spacer { display: none; }
+.section-tabs > .autosaved { margin-inline-start: auto; min-height: 32px; }
+.status-website { white-space: nowrap; }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
 #request-workspace:focus-visible, .panel-divider:focus-visible,
 :where(.body-editor, .response-content):has(.monaco-editor.focused) {
@@ -2165,7 +2169,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .update-toast { bottom: 4.8rem; flex-wrap: wrap; }
 
 @media (pointer: fine) and (forced-colors: none) {
-  .app-shell, .modal, .toast { cursor: var(--rivet-cursor, auto); }
+  body { cursor: var(--rivet-cursor-default, auto); }
+  button:not(:disabled):not(.sidebar-divider):not(.panel-divider), a[href], select, input[type="checkbox"], input[type="radio"] { cursor: var(--rivet-cursor-pointer, pointer); }
+  input:not([type]), input[type="text"], input[type="number"], textarea, [contenteditable="true"] { cursor: var(--rivet-cursor-text, text); }
+  .sidebar-divider, .layout-columns .panel-divider { cursor: var(--rivet-cursor-horizontal, col-resize); }
+  .panel-divider { cursor: var(--rivet-cursor-vertical, row-resize); }
 }
 .html-preview { display: block; width: 100%; height: 100%; min-height: 13rem; border: 0; color-scheme: inherit; }
 @media (prefers-reduced-motion: no-preference) {
@@ -2199,7 +2207,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .sidebar-divider { align-items: center; justify-content: center; border-block: 0; }
 .sidebar-divider::before { width: 2px; height: 34px; }
 @media (pointer: fine) and (forced-colors: none) {
-  .app-shell :is(input:not([type]), input[type="text"], input[type="number"], textarea, [contenteditable="true"]) { cursor: text; }
+  .app-shell :is(input:not([type]), input[type="text"], input[type="number"], textarea, [contenteditable="true"]) { cursor: var(--rivet-cursor-text, text); }
 }
 
 @media (max-width: 800px) {

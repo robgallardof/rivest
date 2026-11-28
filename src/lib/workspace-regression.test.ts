@@ -3,7 +3,7 @@ import { bodyLanguage } from "./body-language";
 import { readEnvironmentAppearance } from "./environment-appearance";
 import { exportWorkspace, parseImport } from "./interchange";
 import { interpolate, mergeVariables, newRequest, pair, prepareRequest } from "./models";
-import { themeCursor } from "./theme-cursor";
+import { cursorSet, themeCursor } from "./theme-cursor";
 
 describe("workspace fixtures", () => {
   it("uses local > environment > global and ignores disabled overrides", () => {
@@ -38,5 +38,12 @@ describe("workspace fixtures", () => {
   it("generates a cursor from valid colors with a native fallback", () => {
     expect(themeCursor("#ab91d1", "#ffffff")).toContain("%23ab91d1");
     expect(themeCursor("invalid", "invalid")).toMatch(/%23c9f081.*4 3, auto$/);
+  });
+  it("uses the selected cursor or matches the theme automatically", () => {
+    expect(cursorSet("auto", "ocean", false)).toBe("blue");
+    expect(cursorSet("auto", "rose", true)).toBe("cherry");
+    expect(cursorSet("auto", "light", true)).toBe("chrome");
+    expect(cursorSet("system", "ocean", false)).toBe("system");
+    expect(cursorSet("brown", "ocean", false)).toBe("brown");
   });
 });

@@ -59,7 +59,7 @@ import JsonPreview from "./components/JsonPreview";
 import { parseJson, stringifyJson } from "./lib/json-data";
 import HtmlPreview from "./components/HtmlPreview";
 import EnvironmentIcon from "./components/EnvironmentIcon";
-import { themeCursor } from "./lib/theme-cursor";
+import { cursorSet } from "./lib/theme-cursor";
 import { defaultPalette, paletteTokens } from "./lib/profile";
 import { appVersion, checkRelease, openExternalPage } from "./lib/releases";
 import TransferPanel from "./components/TransferPanel";
@@ -216,8 +216,11 @@ export default function App() {
       if (store.theme === "custom") style.setProperty(`--${token}`, (store.preferences.palette ?? defaultPalette).colors[token]);
       else style.removeProperty(`--${token}`);
     }
-    const colors = getComputedStyle(document.documentElement);
-    style.setProperty("--rivet-cursor", themeCursor(colors.getPropertyValue("--accent").trim(), lightTheme ? "#ffffff" : "#121615"));
+    const cursor = cursorSet(store.preferences.cursorStyle ?? "auto", store.theme, lightTheme);
+    const cursorFiles = { default: ["left_ptr", "auto"], pointer: ["pointing_hand", "pointer"], text: ["Text", "text"], horizontal: ["size_hor", "col-resize"], vertical: ["size_ver", "row-resize"] };
+    for (const [role, [file, fallback]] of Object.entries(cursorFiles)) {
+      style.setProperty(`--rivet-cursor-${role}`, cursor === "system" ? fallback : `url("${import.meta.env.BASE_URL}cursors/oxy-${cursor}/${file}.cur"), ${fallback}`);
+    }
   }, [store.theme, store.preferences, lightTheme]);
   useEffect(() => {
     void i18n.changeLanguage(store.language);
@@ -1042,6 +1045,8 @@ export default function App() {
           </span>
           <span>{isTauri() ? t("desktop") : t("browser")}</span>
           <span>v{appVersion}</span>
+          <span className="status-credit">© {new Date().getFullYear()} · {t("developedBy")} Roberto Gallardo</span>
+          <button type="button" className="text-button status-website" onClick={() => openPage("website")}>robertogallardo.dev</button>
           <button className="text-button workspace-help" onClick={() => setModal("help")} aria-keyshortcuts="F1">
             <CircleHelp size={14} aria-hidden="true" />{t("helpTitle")}
           </button>
