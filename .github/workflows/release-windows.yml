@@ -222,8 +222,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($env:RELEASE_TAG -in @('v0.1.7', 'v1.0.0')) {
             $previous = gh release view v0.1.5 --json assets | ConvertFrom-Json
-            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the v0.1.5 release.' }
-            if ($previous.assets.name -contains 'Rivet_0.1.5_x64-classic-setup.exe') {
+            if ($LASTEXITCODE -ne 0) { Write-Warning 'The v0.1.5 release is unavailable; classic installer cleanup was skipped.' }
+            elseif ($previous.assets.name -contains 'Rivet_0.1.5_x64-classic-setup.exe') {
               gh release delete-asset v0.1.5 'Rivet_0.1.5_x64-classic-setup.exe' --yes
               if ($LASTEXITCODE -ne 0) { throw 'Could not remove the old classic installer.' }
             }
