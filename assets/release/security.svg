@@ -1,0 +1,3 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="110" viewBox="0 0 1200 110" role="img" aria-label="Security and verification">
+  <rect x="1" y="1" width="1198" height="108" rx="20" fill="#14221d" stroke="#344b3d"/><rect x="25" y="23" width="64" height="64" rx="17" fill="#bff078" fill-opacity=".13"/><path d="M57 36 70 41v11c0 9-5 15-13 20-8-5-13-11-13-20V41zM51 53l4 4 8-9" fill="none" stroke="#bff078" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="113" y="54" fill="#edf6d9" font-family="Poppins,Segoe UI,sans-serif" font-size="23" font-weight="600">Security and verification</text><text x="113" y="79" fill="#9db3a3" font-family="Poppins,Segoe UI,sans-serif" font-size="14">Checksums, Windows security and scan reports</text>
+</svg>
