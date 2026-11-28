@@ -18,7 +18,7 @@ test("installer offers Spanish and handles an error followed by success", async 
   await page.addInitScript(() => {
     let attempts = 0;
     Object.defineProperty(window, "__TAURI__", { value: { core: { invoke: async (command: string) => {
-      if (command === "version") return "0.1.7";
+      if (command === "version") return "1.0.0";
       if (command === "launch") throw new Error("launch failed");
       if (command === "close_installer") return;
       attempts += 1;
