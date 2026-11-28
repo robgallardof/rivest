@@ -1,6 +1,6 @@
 [package]
 name = "rivet"
-version = "1.0.0"
+version = "1.1.0"
 description = "A focused, local-first API workspace"
 edition = "2021"
 
