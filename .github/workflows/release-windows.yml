@@ -33,7 +33,8 @@ jobs:
         run: |
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $tauriVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-          if ($version -ne $tauriVersion -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
+          $installerVersion = (Get-Content installer-ui/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($version -ne $tauriVersion -or $version -ne $installerVersion -or $version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version' }
           "tag=v$version" >> $env:GITHUB_OUTPUT
           $releases = gh release list --json tagName --limit 100 | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -95,11 +96,43 @@ jobs:
             $signature = Get-AuthenticodeSignature -LiteralPath $_.FullName
             if ($signature.Status -ne 'Valid') { throw "Invalid signature for $($_.Name): $($signature.Status)" }
           }
+      - name: Build the Rivet installer interface
+        if: steps.version.outputs.needed == 'true'
+        shell: pwsh
+        run: |
+          $payload = @(Get-ChildItem release-assets -Filter '*-setup.exe' -File)
+          if ($payload.Count -ne 1) { throw 'Expected one installation payload' }
+          $env:RIVET_INSTALLER_PAYLOAD = $payload[0].FullName
+          $env:CARGO_TARGET_DIR = Join-Path $env:GITHUB_WORKSPACE 'src-tauri/target'
+          pnpm --dir installer-ui run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $classic = Join-Path $env:GITHUB_WORKSPACE "release-assets/Rivet_${version}_x64-classic-setup.exe"
+          Move-Item -LiteralPath $payload[0].FullName -Destination $classic
+          Copy-Item -LiteralPath (Join-Path $env:CARGO_TARGET_DIR 'release/rivet-installer.exe') -Destination (Join-Path $env:GITHUB_WORKSPACE "release-assets/Rivet_${version}_x64-setup.exe")
+      - name: Sign the Rivet installer interface
+        if: steps.version.outputs.needed == 'true' && vars.RIVET_SIGN_WINDOWS == 'true'
+        uses: azure/artifact-signing-action@v1
+        with:
+          endpoint: ${{ vars.RIVET_SIGN_ENDPOINT }}
+          signing-account-name: ${{ vars.RIVET_SIGN_ACCOUNT }}
+          certificate-profile-name: ${{ vars.RIVET_SIGN_PROFILE }}
+          files-folder: ${{ github.workspace }}\release-assets
+          files-folder-filter: '*_x64-setup.exe'
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify the installer interface signature
+        if: steps.version.outputs.needed == 'true' && vars.RIVET_SIGN_WINDOWS == 'true'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release-assets -Filter '*_x64-setup.exe' -File
+          if ((Get-AuthenticodeSignature -LiteralPath $setup.FullName).Status -ne 'Valid') { throw 'Invalid installer interface signature' }
       - name: Verify Windows uninstall cleanup
         if: steps.version.outputs.needed == 'true'
         shell: pwsh
         run: |
-          $setup = Get-ChildItem release-assets -Filter '*-setup.exe' | Select-Object -First 1
+          $setup = Get-ChildItem release-assets -Filter '*_x64-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw 'NSIS installer missing from staged release' }
           $install = Join-Path $env:RUNNER_TEMP 'rivet-install-test'
           $sentinel = Join-Path $env:RUNNER_TEMP 'rivet-export-sentinel.json'

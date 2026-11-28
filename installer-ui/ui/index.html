@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Install Rivet</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./main.js" defer></script>
+</head>
+<body>
+  <main class="installer">
+    <aside class="brand-panel" aria-label="Rivet">
+      <div class="brand"><img src="./rivet.svg" alt=""><span>rivet</span></div>
+      <div class="brand-content">
+        <div class="symbol"><img src="./rivet.svg" alt=""></div>
+        <p class="eyebrow" data-i18n="workspace">YOUR API WORKSPACE</p>
+        <p class="statement" data-i18n="statement">Make every request count.</p>
+        <p class="intro" data-i18n="intro">A little more focus for everything you build.</p>
+      </div>
+      <p class="brand-footer">© <span id="year"></span> Roberto Gallardo</p>
+    </aside>
+    <section class="content">
+      <div class="topbar"><span class="product">Rivet API Client</span><label class="language"><span class="sr-only" data-i18n="language">Language</span><select id="language"><option value="en">English</option><option value="es">Español</option></select></label></div>
+      <div class="content-main">
+        <div class="badge"><span class="badge-dot"></span><span data-i18n="badge">WINDOWS DESKTOP</span></div>
+        <h1 id="heading" data-i18n="title">Your workspace is waiting.</h1>
+        <p id="description" class="description" data-i18n="description">Install Rivet and start building, sending, and exploring API requests in one place.</p>
+        <div class="details" id="details">
+          <div class="detail-icon" aria-hidden="true">↗</div>
+          <div><strong data-i18n="destination">Installed for this Windows user</strong><p data-i18n="destinationDetail">Rivet will appear in your Start menu and installed apps.</p></div>
+        </div>
+        <div id="progress" class="progress" hidden><div class="progress-track"><div></div></div><p data-i18n="installing">Installing Rivet. This may take a moment…</p></div>
+        <p id="message" class="message" role="status" aria-live="polite"></p>
+        <button id="install" class="primary" type="button"><span data-i18n="install">Install Rivet</span><span aria-hidden="true">↗</span></button>
+      </div>
+      <div class="bottom"><span data-i18n="local">Your workspace stays yours.</span><span id="version"></span></div>
+    </section>
+  </main>
+</body>
+</html>

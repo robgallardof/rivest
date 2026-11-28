@@ -8,3 +8,4 @@ playwright-report/
 src-tauri/gen/
 .env*
 /cursors/
+/installer-ui/src-tauri/target/
