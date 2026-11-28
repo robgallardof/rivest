@@ -11,3 +11,5 @@ node --env-file=.env.virustotal scripts/virustotal-release.mjs path/to/rivet.exe
 ```
 
 The generated `virustotal-notes.md` contains links and available results. VirusTotal submissions are shared with the community; submit only distributable files. API quotas and service terms apply. Never commit the key or share it in messages.
+
+For a public release, check each linked report after VirusTotal finishes processing; a submitted scan is not itself a clean verdict.
