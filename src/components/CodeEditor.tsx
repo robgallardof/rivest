@@ -43,7 +43,12 @@ export default function CodeEditor({
   }, []);
   useEffect(() => {
     const palette = getComputedStyle(document.documentElement);
-    const color = (token: string) => palette.getPropertyValue(token).trim();
+    const color = (token: string) => {
+      const value = palette.getPropertyValue(token).trim();
+      return /^#[\da-f]{3}$/i.test(value)
+        ? `#${[...value.slice(1)].map((digit) => digit.repeat(2)).join("")}`
+        : value;
+    };
     monaco.editor.defineTheme(editorTheme, {
       base: isLightTheme(theme, customPalette?.scheme) ? "vs" : "vs-dark",
       inherit: false,

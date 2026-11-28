@@ -2030,6 +2030,16 @@ main {
 .section-tabs > .section-spacer { display: none; }
 .section-tabs > .autosaved { margin-inline-start: auto; min-height: 32px; }
 .status-website { white-space: nowrap; }
+.statusbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 0.75rem; }
+.status-details, .status-attribution, .status-details > span { display: flex; align-items: center; gap: 0.5rem; }
+.status-details { min-width: 0; flex-wrap: wrap; }
+.status-attribution { justify-content: center; flex-wrap: wrap; text-align: center; }
+.statusbar > .workspace-help { justify-self: end; }
+@media (max-width: 800px) {
+  .statusbar { grid-template-columns: 1fr auto; }
+  .status-attribution { grid-column: 1 / -1; grid-row: 2; }
+  .status-engine { display: none !important; }
+}
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible,
 #request-workspace:focus-visible, .panel-divider:focus-visible,
 :where(.body-editor, .response-content):has(.monaco-editor.focused) {

@@ -48,6 +48,21 @@ async function openWorkspace(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Continuar sin perfil", exact: true }).click();
 }
+test("theme toggle keeps the workspace usable with an editor open", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Cuerpo", exact: true }).click();
+  await page.getByRole("button", { name: "Apariencia", exact: true }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("button", { name: "Enviar", exact: true })).toBeVisible();
+  await expect(page.locator(".app-shell")).toBeVisible();
+  const footer = await page.locator(".statusbar").boundingBox();
+  const attribution = await page.locator(".status-attribution").boundingBox();
+  expect(Math.abs((footer!.x + footer!.width / 2) - (attribution!.x + attribution!.width / 2))).toBeLessThan(2);
+  await page.waitForTimeout(500);
+  expect(errors).toEqual([]);
+});
 
 test("sends a request, displays JSON and records history", async ({ page }) => {
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>

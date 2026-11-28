@@ -1039,14 +1039,15 @@ export default function App() {
           </div>
         )}
         <footer className="statusbar">
-          <span>
-            <Circle size={7} fill="currentColor" />
-            {pending ? t("sending") : t("ready")}
-          </span>
-          <span>{isTauri() ? t("desktop") : t("browser")}</span>
-          <span>v{appVersion}</span>
-          <span className="status-credit">© {new Date().getFullYear()} · {t("developedBy")} Roberto Gallardo</span>
-          <button type="button" className="text-button status-website" onClick={() => openPage("website")}>robertogallardo.dev</button>
+          <div className="status-details">
+            <span><Circle size={7} fill="currentColor" />{pending ? t("sending") : t("ready")}</span>
+            <span className="status-engine">{isTauri() ? t("desktop") : t("browser")}</span>
+            <span>v{appVersion}</span>
+          </div>
+          <div className="status-attribution">
+            <span>© {new Date().getFullYear()} · {t("developedBy")} Roberto Gallardo</span>
+            <button type="button" className="text-button status-website" onClick={() => openPage("website")}>robertogallardo.dev</button>
+          </div>
           <button className="text-button workspace-help" onClick={() => setModal("help")} aria-keyshortcuts="F1">
             <CircleHelp size={14} aria-hidden="true" />{t("helpTitle")}
           </button>
