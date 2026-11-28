@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export default function PanelDivider({ columns, value, onChange, sidebar = false }: {
@@ -9,6 +9,7 @@ export default function PanelDivider({ columns, value, onChange, sidebar = false
 }) {
   const { t } = useTranslation();
   const [preview, setPreview] = useState<number | null>(null);
+  const latestPreview = useRef<number | null>(null);
   const minimum = sidebar ? 200 : 25;
   const maximum = sidebar ? 480 : 75;
   const step = sidebar ? 16 : 5;
@@ -48,11 +49,13 @@ export default function PanelDivider({ columns, value, onChange, sidebar = false
         const fraction = columns ? (event.clientX - bounds.left) / bounds.width : (event.clientY - bounds.top) / bounds.height;
         const next = clamp(sidebar ? event.clientX - (divider.previousElementSibling?.getBoundingClientRect().left ?? bounds.left) : fraction * 100);
         setSize(divider.parentElement, next);
+        latestPreview.current = next;
         setPreview(next);
       }}
       onLostPointerCapture={(event) => {
-        if (preview !== null && preview !== value) onChange(preview);
+        if (latestPreview.current !== null && latestPreview.current !== value) onChange(latestPreview.current);
         else if (event.currentTarget.parentElement) setSize(event.currentTarget.parentElement, value);
+        latestPreview.current = null;
         setPreview(null);
       }}
     />

@@ -109,6 +109,42 @@ test("sends a request, displays JSON and records history", async ({ page }) => {
     page.getByRole("button", { name: /Get a post/ }).last(),
   ).toBeVisible();
 });
+test("formats minified JSON from a GET and keeps Monaco lines separate", async ({ page }) => {
+  const raw = '{"id":1,"nested":{"name":"Rivest"},"items":[1,2]}';
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/plain", body: raw }),
+  );
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  const lines = page.locator(".response-content .monaco-editor .view-lines .view-line");
+  await expect.poll(() => lines.count()).toBeGreaterThan(5);
+  const positions = await lines.evaluateAll((items) => items.slice(0, 5).map((item) => item.getBoundingClientRect().top));
+  expect(positions.every((position, index) => index === 0 || position > positions[index - 1])).toBe(true);
+  await page.getByRole("button", { name: "Original", exact: true }).click();
+  await expect(lines).toHaveCount(1);
+  await expect(lines.first()).toContainText('"nested"');
+});
+test("runs multiple JSON payloads with counters and inspects a response", async ({ page }) => {
+  const bodies: unknown[] = [];
+  await page.route("https://jsonplaceholder.typicode.com/**", async (route) => {
+    bodies.push(JSON.parse(route.request().postData() || "null"));
+    await route.fulfill({ status: 200, json: { accepted: true } });
+  });
+  await openWorkspace(page);
+  await page.getByLabel("HTTP method").selectOption("POST");
+  await page.getByRole("button", { name: "Enviar varias peticiones", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("Guía de envíos", { exact: true }).click();
+  await expect(dialog.getByText(/valor único/)).toContainText("{{counter}}");
+  await dialog.getByRole("textbox", { name: "Payloads (arreglo JSON opcional)" }).fill('[{"id":"{{counter}}"},{"id":"{{counter}}"}]');
+  await dialog.getByRole("spinbutton", { name: "Peticiones simultáneas" }).fill("2");
+  await dialog.getByRole("button", { name: "Enviar peticiones", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("2 de 2");
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies).toEqual(expect.arrayContaining([{ id: "1" }, { id: "2" }]));
+  await dialog.getByRole("button", { name: /Inspeccionar respuesta 1/ }).click();
+  await expect(page.getByText("accepted", { exact: false })).toBeVisible();
+});
 test("keeps a pinned response after sending the same request again", async ({ page }) => {
   let revision = 0;
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
@@ -319,9 +355,14 @@ test("remembers environment appearance and exposes context commands", async ({ p
   await expect(icon).toHaveClass(/flask/);
   await page.locator(".workspace-label").click({ button: "right" });
   await page.getByRole("button", { name: "Renombrar espacio" }).click();
+  await expect(page.getByRole("textbox", { name: "Nombre del espacio" })).toHaveValue("Espacio personal");
   await page.getByRole("textbox", { name: "Nombre del espacio" }).fill("API QA");
   await page.getByRole("button", { name: "Listo", exact: true }).click();
   await expect(page.locator(".workspace-label")).toContainText("API QA");
+  await page.locator(".workspace-label").click({ button: "right" });
+  await page.getByRole("button", { name: "Renombrar espacio" }).click();
+  await expect(page.getByRole("textbox", { name: "Nombre del espacio" })).toHaveValue("API QA");
+  await page.keyboard.press("Escape");
   await page.locator(".request-item").first().click({ button: "right" });
   await page.getByRole("button", { name: "Duplicar petición" }).click();
   await expect(page.locator(".request-name")).toHaveValue(/Copiar/);

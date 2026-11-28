@@ -1,3 +1,6 @@
+import { interpolate, mergeVariables, pair, prepareRequest, type Pair, type Request } from "./models";
+import { stringifyJson, type JsonValue } from "./json-data";
+
 export type Counter = { start: number; step: number; width: number; prefix: string; suffix: string };
 export type RunResult<T> =
   | { status: "completed"; value: T }
@@ -15,15 +18,32 @@ export function counterValue(counter: Counter, index: number): string {
   return prefix + (value < 0 ? "-" : "") + digits + suffix;
 }
 
+function resolvePayload(value: unknown, variables: Pair[]): unknown {
+  if (typeof value === "string") return interpolate(value, variables);
+  if (Array.isArray(value)) return value.map((item) => resolvePayload(item, variables));
+  if (value && typeof value === "object" && Object.getPrototypeOf(value) !== Object.prototype) return value;
+  if (value && typeof value === "object") return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, resolvePayload(item, variables)]),
+  );
+  return value;
+}
+
+export function prepareBatchCase(request: Request, variables: Pair[], timeoutMs: number, counter: Counter, index: number, payload?: unknown) {
+  const scoped = mergeVariables(variables, [pair("counter", counterValue(counter, index))]);
+  if (payload === undefined || ["GET", "HEAD"].includes(request.method)) return prepareRequest(request, scoped, timeoutMs);
+  const wire = prepareRequest({ ...request, body: "" }, scoped, timeoutMs);
+  return { ...wire, body: stringifyJson(resolvePayload(payload, scoped) as JsonValue) };
+}
+
 export async function runBatch<Input, Output>(
   inputs: readonly Input[],
   concurrency: number,
   signal: AbortSignal,
   execute: (input: Input, index: number, signal: AbortSignal) => Promise<Output>,
 ): Promise<RunResult<Output>[]> {
-  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 8 ||
+  if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 100 ||
       inputs.length > 500) {
-    throw new RangeError("Run supports up to 500 cases and 1–8 concurrent requests");
+    throw new RangeError("Run supports up to 500 cases and 1-100 concurrent requests");
   }
   const results = Array.from({ length: inputs.length }, (): RunResult<Output> => ({
     status: "cancelled",
@@ -43,3 +63,4 @@ export async function runBatch<Input, Output>(
   await Promise.all(Array.from({ length: Math.min(concurrency, inputs.length) }, worker));
   return results;
 }
+

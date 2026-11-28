@@ -2196,6 +2196,27 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .profile-onboarding .profile-secondary-actions { display: grid; grid-template-columns: 1fr; gap: .5rem; }
 .profile-onboarding .profile-secondary-actions > button { min-height: 42px; justify-content: center; }
 .profile-skip { color: var(--muted); }
+.profiles-dialog:not(.onboarding-dialog) { width: min(34rem, calc(100vw - 2rem)); padding: clamp(1.25rem, 4vw, 2rem); }
+.profiles-dialog:not(.onboarding-dialog) > .muted { margin-block: .6rem 1.25rem; line-height: 1.6; }
+.profile-manage { gap: 1rem; }
+.profile-manage form { gap: 1rem; }
+.profile-manage label { font-weight: 600; }
+.profile-manage input, .profile-manage select { min-height: 44px; border-radius: 9px; padding-inline: .8rem; width: 100%; }
+.profile-manage .active-profile-card { padding: 1rem; border-radius: 12px; background: var(--panel-hover); }
+.profile-manage .profile-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .6rem; }
+.profile-manage .profile-actions > button { min-height: 42px; justify-content: center; }
+.batch-panel { display: grid; gap: .9rem; margin-top: 1rem; }
+.batch-panel details { border: 1px solid var(--line); border-radius: 10px; padding: .75rem; background: var(--panel-hover); }
+.batch-panel summary { cursor: pointer; font-weight: 600; }
+.batch-panel details p { margin: .65rem 0 0; line-height: 1.6; color: var(--muted); }
+.batch-panel > p { margin: 0; line-height: 1.55; }
+.batch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .7rem; }
+.batch-grid label, .batch-payload-label { display: grid; gap: .4rem; min-width: 0; font-weight: 600; }
+.batch-grid input, .batch-payload-label textarea { width: 100%; min-width: 0; padding: .6rem; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--input); font: inherit; }
+.batch-payload-label small { color: var(--muted); font-weight: 400; line-height: 1.5; }
+.batch-results { display: grid; gap: .4rem; max-height: 15rem; overflow: auto; padding: 0; list-style: none; }
+.batch-results li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; padding: .5rem; border: 1px solid var(--line); border-radius: 8px; }
+.batch-results small { overflow-wrap: anywhere; }
 .action-button {
   display: inline-flex; align-items: center; gap: 0.45rem; min-height: 36px;
   border: 1px solid var(--line); border-radius: 7px; padding: 0.45rem 0.7rem;

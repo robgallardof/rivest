@@ -105,6 +105,7 @@ export default function CodeEditor({
         minimap: { enabled: false },
         fontSize,
         fontFamily: "Poppins, Consolas, monospace",
+        disableMonospaceOptimizations: true,
         lineHeight: Math.round(fontSize * 1.6),
         padding: { top: 18, bottom: 18 },
         scrollBeyondLastLine: false,

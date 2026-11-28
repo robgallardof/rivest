@@ -39,6 +39,14 @@ if args.tag == 'v1.1.0':
         '- A branded startup screen offers a retry when initialization takes too long.\n'
         '- The Windows release offers the modern installer while the reported portable startup issue is investigated.\n'
         '- Documentation and Store screenshots have been refreshed.')
+if args.tag == 'v1.1.1':
+    original = original.replace('See the generated changelog below for details.',
+        '- Pretty-print valid JSON responses, including JSON served as plain text.\n'
+        '- Improve Monaco rendering with the Poppins font.\n'
+        '- Keep the original response available in the Raw tab.\n'
+        '- Run up to 500 request cases, with up to 100 concurrent requests, JSON payloads and counter variables.\n'
+        '- Show a branded startup screen and improve the profile and workspace rename flows.\n'
+        '- Prepare an MSIX for Microsoft Store submission as a workflow artifact.')
 cover = f'''<!-- rivet-release-cover-v3 -->
 <p align="center"><img src="{tagged}/public/rivet.svg" width="104" alt="Rivest logo"></p>
 <h1 align="center">Rivest {args.tag}</h1>

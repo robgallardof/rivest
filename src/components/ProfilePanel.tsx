@@ -36,7 +36,7 @@ export default function ProfilePanel({ onboarding, onFinish }: { onboarding: boo
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <div className={`profile-panel${onboarding ? " profile-onboarding" : ""}`}>
+  return <div className={`profile-panel ${onboarding ? "profile-onboarding" : "profile-manage"}`}>
     {!active && <div className="profile-welcome-icon" aria-hidden="true"><img src="/rivet.svg" alt="" /></div>}
     {active && <div className="active-profile-card"><span className="profile-welcome-icon" aria-hidden="true"><UserRound size={22} /></span><label>
       {t("profileActive")}

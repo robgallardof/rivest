@@ -1,13 +1,10 @@
-# Batch runs and request history
+# Batch runs
 
-The batch engine assigns stable case indexes before execution. Counter variables support start, step, padding, prefix and suffix; for example, ORD-0001-MX. Use concurrency 1 for sequential execution, or opt into bounded parallel execution. Preserve result order for inspection while reporting completion independently. Cancellation stops queuing new cases and signals active requests.
+Open a request and choose **Run multiple requests** in its toolbar. The in-app guide explains the controls in English or Spanish.
 
-## Integration milestones
+- Repeat a request up to 500 times, with 1 to 100 requests running at once. Use 1 for sequential execution.
+- Set a counter start, step, minimum digits, prefix, and suffix. Reference it as `{{counter}}` in URLs, parameters, headers, authentication, or request bodies.
+- For methods with a body, optionally enter a JSON array. Each item becomes one request body, so an array of 100 items sends 100 requests. Add `Content-Type: application/json` to the request when required by the server. String values in the payload may reference existing variables or `{{counter}}`; they are escaped by JSON serialization. Numbers, booleans, arrays, and objects retain their JSON types.
+- Cancel stops queued cases and signals active requests. Review each case's status and inspect successful responses. Results remain in the dialog until it is closed; they are not written to history.
 
-1. Add a bilingual Run dialog with payload cards, a resolved preview, counter variables, and sequential or parallel mode. Use JSON serialization for typed substitutions rather than concatenating unescaped text. Require explicit confirmation for parallel runs and write methods in production profiles.
-2. Store a redacted wire snapshot per case: method, effective URL, selected headers, exact body when it contains no marked secrets, environment, status, timing and error. Apply redaction to structured values, query parameters and headers before storage. Defer raw payload retention to an explicit opt-in with expiry; do not persist raw payloads by default.
-3. Add history detail and filters by run, environment and status, with copy and restore actions. Restoring a snapshot opens an editable draft and never sends it.
-4. Add ordered multi-request sequences and typed extraction of a prior response into a run variable. Preserve sequential dependencies; only independent cases may run in parallel.
-5. Add a bilingual completion summary and optional OS notifications when the window is unfocused. Show counts only, never request data. Verify desktop behavior per platform.
-
-Release requires integration tests against a local fixture, including partial failures, timeouts, cancellation, counter uniqueness, redaction and replay review. The UI and transport integration are not implemented by the engine patch.
+Start with a small count when testing an unfamiliar endpoint. A parallel run does not preserve server-side completion order, although results are displayed in input order. Request sequences with dependencies and automatic extraction from earlier responses are not currently supported.

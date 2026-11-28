@@ -64,6 +64,7 @@ import { changeColorMode, defaultPalette, paletteTokens, resolvePalette } from "
 import { appVersion, checkRelease, openExternalPage } from "./lib/releases";
 import TransferPanel from "./components/TransferPanel";
 import ProfilePanel from "./components/ProfilePanel";
+import BatchPanel from "./components/BatchPanel";
 import EditorSkeleton from "./components/EditorSkeleton";
 const CodeEditor = lazy(() => import("./components/CodeEditor"));
 type Section = "params" | "headers" | "body" | "auth" | "tls";
@@ -138,7 +139,7 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mapping, setMapping] = useState({ name: "", value: "", path: "", invalid: false });
   const [modal, setModal] = useState<
-    "settings" | "environment" | "transfer" | "requestPreview" | "help" | "profiles" | "map" | "workspaceName" | null
+    "settings" | "environment" | "transfer" | "requestPreview" | "help" | "profiles" | "map" | "workspaceName" | "batch" | null
   >(() => !store.activeProfileId && !store.profilePromptDismissed ? "profiles" : null);
   const onboarding = modal === "profiles" && !activeProfile && !store.profilePromptDismissed;
   const closeModal = () => {
@@ -312,13 +313,14 @@ export default function App() {
     setModal(null);
   }
   let responseBody = response?.body || "";
-  const responseLanguage = bodyLanguage(response?.headers.find(([name]) => name.toLowerCase() === "content-type")?.[1], responseBody);
+  const declaredResponseLanguage = bodyLanguage(response?.headers.find(([name]) => name.toLowerCase() === "content-type")?.[1], responseBody);
   const json = useMemo(() => {
     const body = response?.body;
-    if (!body || (responseLanguage !== "json" && !/^\s*[\[{]/.test(body))) return undefined;
+    if (!body || (declaredResponseLanguage !== "json" && !/^\s*[\[{]/.test(body))) return undefined;
     try { return { value: parseJson(body) }; }
     catch { return undefined; }
-  }, [response?.body, responseLanguage]);
+  }, [response?.body, declaredResponseLanguage]);
+  const responseLanguage = json && declaredResponseLanguage === "plaintext" ? "json" : declaredResponseLanguage;
   const html = responseLanguage === "html" && Boolean(responseBody);
   const responseTab = (selectedResponseTab === "jsonPreview" && !json) || (selectedResponseTab === "htmlPreview" && !html)
     ? "pretty" : selectedResponseTab;
@@ -411,7 +413,7 @@ export default function App() {
       </nav>
       <aside className="sidebar" id="request-sidebar" ref={sidebar} aria-label={t(navigation)}>
         <div className="wordmark">
-          rivest<span className="version-badge">BETA</span>
+          rivest
         </div>
         <div className="workspace-label" tabIndex={0} onContextMenu={(event) => openContext(event)}>
           <span className="workspace-icon">R</span>
@@ -689,6 +691,7 @@ export default function App() {
                   onClick={() => setExpandedPanel(expandedPanel === "request" ? null : "request")}>
                   {expandedPanel === "request" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
                 </button>
+                <button className="icon-button batch-open" type="button" aria-label={t("batchTitle")} title={t("batchTitle")} disabled={!!pending} onClick={() => setModal("batch")}><Layers3 size={17} /></button>
                 <button
                   className="icon-button"
                   aria-label={t("requestPreview")}
@@ -1061,7 +1064,7 @@ export default function App() {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="modal-overlay" />
-          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" ? "settings-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""}`}
+          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" || modal === "batch" ? "settings-dialog" : ""} ${modal === "profiles" ? "profiles-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""}`}
             onOpenAutoFocus={(event) => {
               modalOpener.current = document.activeElement as HTMLElement | null;
               if (!onboarding) return;
@@ -1076,7 +1079,7 @@ export default function App() {
             <div className="modal-heading">
               <Dialog.Title>
                 {t(
-                  modal === "environment"
+                  modal === "batch" ? "batchTitle" : modal === "environment"
                     ? "variables"
                     : modal === "requestPreview"
                       ? "requestPreview"
@@ -1090,9 +1093,11 @@ export default function App() {
               </Dialog.Close>
             </div>
             <Dialog.Description className="muted small">
-              {modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
+              {modal === "batch" ? t("batchIntro", { counter: "{{counter}}" }) : modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
             </Dialog.Description>
-            {modal === "workspaceName" ? (
+            {modal === "batch" && request ? (
+              <BatchPanel request={request} variables={mergeVariables(store.globalVariables, environment.variables, store.localVariables)} timeoutMs={store.preferences.timeoutMs} onInspect={(result) => { setResponses((previous) => ({ ...previous, [request.id]: result })); setResponseTab("pretty"); closeModal(); }} />
+            ) : modal === "workspaceName" ? (
               <form className="profile-panel" onSubmit={(event) => {
                 event.preventDefault();
                 store.setWorkspaceName(workspaceDraft.trim());
@@ -1158,6 +1163,7 @@ export default function App() {
                   <button className="text-button" onClick={() => openExample("PATCH")}>{t("helpExamplePatch")}</button>
                   <button className="text-button" onClick={() => openExample("QUERY")}>{t("helpExampleQuery")}</button>
                 </div>
+                <button className="text-button action-button" type="button" onClick={() => setModal("batch")} disabled={!request}>{t("batchTitle")}</button>
                 <h3>{t("helpShortcuts")}</h3>
                 <dl>
                   <div><dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Enter</kbd></dt><dd>{t("helpSend")}</dd></div>
@@ -1192,7 +1198,7 @@ export default function App() {
               store.open(request.id);
               if (sidebarOpen) closeSidebar();
               requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".request-name")?.select());
-            } else { setWorkspaceDraft(store.workspaceName); setModal("workspaceName"); }
+            } else { setWorkspaceDraft(store.workspaceName || t("workspace")); setModal("workspaceName"); }
           }}><Code2 size={15} />{t(context.request ? "editRequest" : "renameWorkspace")}</button>
           <button className="text-button" onClick={() => {
             const request = context.request;

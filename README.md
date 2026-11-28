@@ -67,6 +67,8 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml
 3. Inspect the status, headers and body. Open **JSON tree** to copy a typed value or its path, or map it to a session variable. For HTML, open **HTML preview**.
 4. Open **Preferences** to adjust the interface font size, theme, layout and request timeout. Drag the sidebar divider to resize Collections, Environments or History.
 
+5. Open **Run multiple requests** from the request toolbar to repeat a request or send a JSON array of payloads, with optional `{{counter}}` variables and up to 100 concurrent requests. See the [batch guide](docs/batch-runs.md).
+
 Read the workspace guide in [English](docs/WORKSPACE.md) or [Español](docs/WORKSPACE.es.md).
 
 <p align="center"><img src="assets/readme-builder/kit/wave.svg" alt="" width="100%" /></p>

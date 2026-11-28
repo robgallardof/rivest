@@ -57,6 +57,18 @@ jobs:
       - name: Package Windows x64 installer
         if: steps.version.outputs.needed == 'true'
         run: pnpm run tauri bundle --ci --bundles nsis
+      - name: Build Microsoft Store package
+        if: steps.version.outputs.needed == 'true'
+        shell: pwsh
+        run: |
+          ./scripts/package-msix.ps1 -IdentityName 'RobertoGalalrdo.RivetAPIClient' -Publisher 'CN=DA50D4C0-B3D8-4984-A49D-A23C8B2FE792' -PublisherDisplayName 'Roberto Galalrdo'
+      - name: Upload Microsoft Store package
+        if: steps.version.outputs.needed == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: rivest-store-msix
+          path: src-tauri/target/store/*_store.msix
+          if-no-files-found: error
       - name: Stage Windows release executables
         if: steps.version.outputs.needed == 'true'
         shell: pwsh

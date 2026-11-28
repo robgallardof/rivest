@@ -9,6 +9,8 @@
 
 ## Explora la respuesta
 
+La pestaña **Formateado** organiza las respuestas JSON válidas, incluso si llegan como texto plano. **Original** conserva el cuerpo exacto recibido.
+
 - En **Árbol JSON**, expande objetos y arreglos, revisa el tipo de dato y copia su valor o su ruta JSONPath.
 - Mapea un valor a una variable local y úsalo con `{{nombre}}`. El valor se conserva en memoria durante la sesión.
 - En la vista previa de HTML puedes leer texto, encabezados, listas y tablas. La vista se ejecuta aislada y omite scripts, formularios, estilos de la respuesta y recursos externos.

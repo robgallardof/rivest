@@ -9,6 +9,8 @@
 
 ## Responses and variables
 
+The **Pretty** tab formats valid JSON responses, including JSON returned as plain text. **Raw** preserves the exact response body.
+
 1. Send a request and open **JSON tree** when its response is valid JSON.
 2. Expand objects and arrays. Each row displays the data type and offers actions to copy the value or its JSONPath.
 3. Choose **Map to a local variable** on a row, enter a unique name, and save it. Use `{{name}}` in a later request. The value is a snapshot kept in memory for the current session. The mapping never sends a request by itself.
