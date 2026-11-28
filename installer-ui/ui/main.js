@@ -16,6 +16,9 @@ const strings = {
     successDetail: "Open Rivet from your Start menu to get started.",
     failure: "We couldn't complete the installation. Please try again.",
     retry: "Try again",
+    launch: "Open Rivet",
+    close: "Close",
+    launchFailure: "Rivet could not be opened. You can try again or open it from the Start menu.",
   },
   es: {
     language: "Idioma",
@@ -34,6 +37,9 @@ const strings = {
     successDetail: "Abre Rivet desde el menú Inicio para comenzar.",
     failure: "No se pudo completar la instalación. Inténtalo de nuevo.",
     retry: "Intentar de nuevo",
+    launch: "Abrir Rivet",
+    close: "Cerrar",
+    launchFailure: "No se pudo abrir Rivet. Inténtalo de nuevo o ábrelo desde el menú Inicio.",
   },
 };
 const select = document.querySelector("#language");
@@ -74,6 +80,7 @@ button.addEventListener("click", async () => {
     state = "success";
     document.querySelector("#details").hidden = true;
     button.hidden = true;
+    document.querySelector("#finish-actions").hidden = false;
     translate();
   } catch (error) {
     state = "error";
@@ -85,3 +92,15 @@ button.addEventListener("click", async () => {
   }
 });
 translate();
+
+document.querySelector("#launch").addEventListener("click", async (event) => {
+  event.currentTarget.disabled = true;
+  message.textContent = "";
+  try {
+    await window.__TAURI__.core.invoke("launch");
+  } catch (error) {
+    message.textContent = `${strings[select.value].launchFailure} ${String(error)}`;
+    event.currentTarget.disabled = false;
+  }
+});
+document.querySelector("#close").addEventListener("click", () => window.__TAURI__.core.invoke("close_installer"));

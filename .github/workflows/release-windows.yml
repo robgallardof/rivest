@@ -157,6 +157,22 @@ jobs:
           Remove-Rivet '/S'
           foreach ($path in $data) { if (Test-Path $path) { throw 'Uninstall left app data behind' } }
           if (!(Test-Path $sentinel)) { throw 'Uninstall touched an external export' }
+      - name: Remove the classic installer from release assets
+        if: steps.version.outputs.needed == 'true'
+        shell: pwsh
+        run: |
+          Get-ChildItem release-assets -Filter '*-classic-setup.exe' -File | Remove-Item
+      - name: Submit release executables to VirusTotal
+        if: steps.version.outputs.needed == 'true'
+        shell: pwsh
+        env:
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          if (-not $env:VIRUSTOTAL_API_KEY) { throw 'Configure the VIRUSTOTAL_API_KEY repository secret before publishing.' }
+          $setup = @(Get-ChildItem release-assets -Filter '*_x64-setup.exe' -File)
+          if ($setup.Count -ne 1) { throw 'Expected one installer.' }
+          node scripts/virustotal-release.mjs portable-executable/rivet.exe $setup[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Publish versioned installer and portable ZIP
         if: steps.version.outputs.needed == 'true'
         shell: pwsh
@@ -165,11 +181,37 @@ jobs:
         run: |
           $output = (Resolve-Path release-assets).Path
           $exe = 'portable-executable/rivet.exe'
-          $notes = if ('${{ vars.RIVET_SIGN_WINDOWS }}' -eq 'true') {
-            'The Windows installer and portable executable have verified Authenticode signatures.'
+          $signature = if ('${{ vars.RIVET_SIGN_WINDOWS }}' -eq 'true') {
+            'The installer and portable executable have verified Authenticode signatures.'
           } else {
-            'Unsigned Windows build. SmartScreen may display an Unknown publisher warning.'
+            'This Windows build is unsigned. Microsoft Defender SmartScreen may show an Unknown publisher warning.'
           }
+          $version = $env:RELEASE_TAG.TrimStart('v')
+          $highlights = if ($version -eq '0.1.6') { 'The installer now lets you open Rivet immediately or close setup, with an option to retry if launching fails.' } else { 'See the generated changelog below for details.' }
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG"
+          $portable = "Rivet-$env:RELEASE_TAG-windows-x64.exe"
+          Copy-Item $exe (Join-Path $output $portable)
+          $notes = @"
+          ## Rivet $env:RELEASE_TAG · Your API workspace
+
+          Build, send, and explore API requests in one focused workspace.
+
+          ### Downloads for Windows x64
+
+          - **[Modern installer]($base/Rivet_${version}_x64-setup.exe)** — install Rivet and open it when setup finishes.
+          - **[Portable executable]($base/$portable)** — download the application directly.
+          - **[Portable ZIP]($base/Rivet-$env:RELEASE_TAG-windows-x64-portable.zip)** — includes the application and licenses.
+          - **[SHA-256 checksums]($base/SHA256SUMS.txt)** — verify your downloads.
+
+          ### What's new
+
+          $highlights
+
+          ### Windows security
+
+          $signature
+          "@
+          if (Test-Path virustotal-notes.md) { $notes += Get-Content virustotal-notes.md -Raw }
           $zip = Join-Path $output "Rivet-$env:RELEASE_TAG-windows-x64-portable.zip"
           Compress-Archive -Path $exe, LICENSE, 'public/fonts/Poppins-OFL.txt' -DestinationPath $zip
           Get-ChildItem $output -File | ForEach-Object {

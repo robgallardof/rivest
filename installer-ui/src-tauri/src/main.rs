@@ -11,6 +11,7 @@ use std::{
 };
 
 static INSTALLING: AtomicBool = AtomicBool::new(false);
+static INSTALLED: AtomicBool = AtomicBool::new(false);
 static PAYLOAD: &[u8] = include_bytes!(env!("RIVET_INSTALLER_PAYLOAD"));
 
 #[tauri::command]
@@ -25,7 +26,31 @@ async fn install() -> Result<(), String> {
     }
     let result = tauri::async_runtime::spawn_blocking(|| run_installer(&[])).await;
     INSTALLING.store(false, Ordering::SeqCst);
-    result.map_err(|error| error.to_string())?
+    let result = result.map_err(|error| error.to_string())?;
+    if result.is_ok() {
+        INSTALLED.store(true, Ordering::SeqCst);
+    }
+    result
+}
+
+#[tauri::command]
+fn launch(app: tauri::AppHandle) -> Result<(), String> {
+    if !INSTALLED.load(Ordering::SeqCst) {
+        return Err("Installation has not completed.".into());
+    }
+    let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\Rivet")
+        .map_err(|error| error.to_string())?;
+    let location: String = key.get_value("InstallLocation").map_err(|error| error.to_string())?;
+    let executable = std::path::Path::new(location.trim_matches('"')).join("rivet.exe");
+    Command::new(executable).spawn().map_err(|error| error.to_string())?;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
+fn close_installer(app: tauri::AppHandle) {
+    app.exit(0);
 }
 
 fn run_installer(arguments: &[OsString]) -> Result<(), String> {
@@ -80,7 +105,7 @@ fn main() {
         return;
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![install, version])
+        .invoke_handler(tauri::generate_handler![install, version, launch, close_installer])
         .run(tauri::generate_context!())
         .expect("Unable to start the Rivet installer");
 }
