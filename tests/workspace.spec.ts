@@ -17,7 +17,11 @@ test.beforeEach(async ({ page }) => {
         ? "text/css"
         : file.endsWith(".html")
           ? "text/html"
-          : "application/octet-stream";
+          : file.endsWith(".svg")
+            ? "image/svg+xml"
+            : file.endsWith(".woff2")
+              ? "font/woff2"
+              : "application/octet-stream";
     try {
       await route.fulfill({ body: fs.readFileSync(file), contentType: type });
     } catch {
@@ -489,6 +493,10 @@ test("keeps navigation accessible on mobile and captures both themes", async ({
   await page.getByLabel("Idioma").selectOption("en");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+  await expect.poll(() => page.getByRole("img", { name: "Rivet", exact: true }).evaluate(
+    (image: HTMLImageElement) => image.naturalWidth,
+  )).toBeGreaterThan(0);
+  await page.locator("main").focus();
   await page.screenshot({ path: "docs/screenshots/desktop-dark.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
