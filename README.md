@@ -14,6 +14,8 @@
 
 ## <img src="assets/readme-builder/icons/layers.svg" width="24" height="24" alt="" /> Workspace preview
 
+<p align="center"><img src="public/rivet.svg" width="112" alt="Rivet logo"></p>
+
 <!-- kit:capabilities -->
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/readme-builder/kit/capabilities-en-dark.svg" /><img src="assets/readme-builder/kit/capabilities-en-light.svg" alt="Native HTTP: Send requests through Rust with cancellation, timeouts, and response inspection. · Environment control: Switch environments and inspect which scope supplied each variable. · Portable workspaces: Preview imports and export supported Postman, Thunder Client, and Insomnia formats. · A workspace of your own: Use light or dark appearance, English or Spanish, and a layout that fits your window." width="100%" /></picture></p>
 <!-- /kit:capabilities -->

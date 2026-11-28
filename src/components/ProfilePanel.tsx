@@ -36,8 +36,8 @@ export default function ProfilePanel({ onboarding, onFinish }: { onboarding: boo
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  return <div className="profile-panel">
-    {!active && <div className="profile-welcome-icon" aria-hidden="true"><UserRound size={24} /></div>}
+  return <div className={`profile-panel${onboarding ? " profile-onboarding" : ""}`}>
+    {!active && <div className="profile-welcome-icon" aria-hidden="true"><img src="/rivet.svg" alt="" /></div>}
     {active && <div className="active-profile-card"><span className="profile-welcome-icon" aria-hidden="true"><UserRound size={22} /></span><label>
       {t("profileActive")}
       <select value={active.id} onChange={(event) => {
@@ -60,7 +60,7 @@ export default function ProfilePanel({ onboarding, onFinish }: { onboarding: boo
       setName(result.data);
       setError("");
     }}>
-      <label>{t("profileName")}<input value={name} maxLength={40} autoComplete="off" onChange={(event) => setName(event.target.value)} /></label>
+      <label>{t("profileName")}<input value={name} maxLength={40} autoComplete="off" aria-invalid={!!error} onChange={(event) => { setName(event.target.value); if (error) setError(""); }} /></label>
       <div className="profile-actions">
         <button className="text-button action-button action-primary" type="submit"><Check size={16} />{t(active ? "profileRename" : "profileCreate")}</button>
         {active && <button className="text-button action-button" type="button" onClick={() => {
@@ -72,10 +72,10 @@ export default function ProfilePanel({ onboarding, onFinish }: { onboarding: boo
         }}><UserPlus size={16} />{t("profileCreate")}</button>}
       </div>
     </form>
-    <div className="profile-actions">
+    <div className="profile-actions profile-secondary-actions">
       <button className="text-button action-button" type="button" onClick={() => fileInput.current?.click()}><ArrowUpFromLine size={16} />{t("profileImport")}</button>
       {active && <button className="text-button action-button" type="button" onClick={download}><ArrowDownToLine size={16} />{t("profileExport")}</button>}
-      {onboarding && <button type="button" className="text-button" onClick={onFinish}>{t("continueWithoutProfile")}</button>}
+      {onboarding && <button type="button" className="text-button profile-skip" onClick={onFinish}>{t("continueWithoutProfile")}</button>}
     </div>
     <input type="file" ref={fileInput} accept=".json,application/json" hidden onChange={(event) => {
       const file = event.target.files?.[0];

@@ -187,7 +187,7 @@ jobs:
             'This Windows build is unsigned. Microsoft Defender SmartScreen may show an Unknown publisher warning.'
           }
           $version = $env:RELEASE_TAG.TrimStart('v')
-          $highlights = if ($version -eq '0.1.6') { 'The installer now lets you open Rivet immediately or close setup, with an option to retry if launching fails.' } else { 'See the generated changelog below for details.' }
+          $highlights = if ($version -eq '0.1.6') { 'The installer now lets you open Rivet immediately or close setup, with an option to retry if launching fails.' } elseif ($version -eq '0.1.7') { 'A refreshed Rivet identity and a clearer first-run profile experience.' } else { 'See the generated changelog below for details.' }
           $base = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG"
           $portable = "Rivet-$env:RELEASE_TAG-windows-x64.exe"
           Copy-Item $exe (Join-Path $output $portable)
@@ -219,4 +219,12 @@ jobs:
           } | Set-Content (Join-Path $output SHA256SUMS.txt)
           $assets = (Get-ChildItem $output -File).FullName
           gh release create $env:RELEASE_TAG @assets --target $env:GITHUB_SHA --title "Rivet $env:RELEASE_TAG" --generate-notes --notes $notes
-          exit $LASTEXITCODE
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($env:RELEASE_TAG -eq 'v0.1.7') {
+            $previous = gh release view v0.1.5 --json assets | ConvertFrom-Json
+            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the v0.1.5 release.' }
+            if ($previous.assets.name -contains 'Rivet_0.1.5_x64-classic-setup.exe') {
+              gh release delete-asset v0.1.5 'Rivet_0.1.5_x64-classic-setup.exe' --yes
+              if ($LASTEXITCODE -ne 0) { throw 'Could not remove the old classic installer.' }
+            }
+          }

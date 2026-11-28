@@ -29,6 +29,23 @@ test.beforeEach(async ({ page }) => {
     }
   });
 });
+test("onboarding supports accessible profile creation on a narrow screen", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Continuar sin perfil" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Crear perfil", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await dialog.getByLabel("Nombre", { exact: true }).fill("Roberto");
+  await dialog.getByRole("button", { name: "Crear perfil", exact: true }).click();
+  await expect(dialog).toBeHidden();
+});
+test("captures the Spanish workspace for the Store", async ({ page }) => {
+  await openWorkspace(page);
+  await expect(page.getByRole("button", { name: "Enviar", exact: true })).toBeVisible();
+  fs.mkdirSync("assets/store/screenshots", { recursive: true });
+  await page.screenshot({ path: "assets/store/screenshots/desktop-es-mx.png" });
+});
 test("persists the selected cursor and keeps the save status aligned", async ({ page }) => {
   await openWorkspace(page);
   const saved = page.locator(".autosaved");
@@ -528,6 +545,8 @@ test("keeps navigation accessible on mobile and captures both themes", async ({
   )).toBeGreaterThan(0);
   await page.locator("main").focus();
   await page.screenshot({ path: "docs/screenshots/desktop-dark.png" });
+  fs.mkdirSync("assets/store/screenshots", { recursive: true });
+  await page.screenshot({ path: "assets/store/screenshots/desktop-en-us.png" });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(
     page.getByRole("button", { name: "Send", exact: true }),

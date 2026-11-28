@@ -1061,7 +1061,7 @@ export default function App() {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="modal-overlay" />
-          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" ? "settings-dialog" : ""}`}
+          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" ? "settings-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""}`}
             onOpenAutoFocus={(event) => {
               modalOpener.current = document.activeElement as HTMLElement | null;
               if (!onboarding) return;
