@@ -1,0 +1,51 @@
+name: Style Windows release
+
+on:
+  workflow_run:
+    workflows: ['Windows release']
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  style:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - name: Add the Rivet cover to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./package.json').version")
+          tag="v${version}"
+          if ! gh release view "$tag" --json body --jq .body > original-release.md; then
+            echo 'No release was created for this version.'
+            exit 0
+          fi
+          if grep -q '<!-- rivet-release-cover -->' original-release.md; then
+            echo 'Release cover already exists.'
+            exit 0
+          fi
+          repo="https://github.com/${GITHUB_REPOSITORY}"
+          raw="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${tag}"
+          cat > styled-release.md <<EOF
+          <!-- rivet-release-cover -->
+          <p align="center"><img src="${raw}/public/rivet.svg" width="96" alt="Rivet logo"></p>
+
+          <h1 align="center">Rivet ${tag}</h1>
+          <p align="center"><strong>Your API workspace, ready when you are.</strong></p>
+          <p align="center"><a href="#downloads-for-windows-x64">Download</a> · <a href="#virustotal-reports">Security reports</a> · <a href="${repo}#readme">Documentation</a></p>
+          <p align="center"><a href="${repo}#readme"><img src="${raw}/docs/screenshots/desktop-dark.png" width="880" alt="Rivet workspace preview"></a></p>
+
+          ---
+
+          EOF
+          cat original-release.md >> styled-release.md
+          gh release edit "$tag" --notes-file styled-release.md
