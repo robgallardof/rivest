@@ -3,12 +3,14 @@ import { useTranslation } from "react-i18next";
 import * as Dialog from "@radix-ui/react-dialog";
 import { isTauri } from "./lib/bridge";
 import {
+  AlertTriangle,
   ArrowDownToLine,
   ArrowUpFromLine,
   ArrowUpRight,
   Braces,
   Code2,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
   Circle,
@@ -35,6 +37,7 @@ import {
   Sun,
   Trash2,
   X,
+  XCircle,
 } from "lucide-react";
 import { isLightTheme, useStore } from "./lib/store";
 import {
@@ -56,7 +59,13 @@ import Preferences from "./components/Preferences";
 import PanelDivider from "./components/PanelDivider";
 import ResponseCompare from "./components/ResponseCompare";
 import JsonPreview from "./components/JsonPreview";
-import { parseJson, stringifyJson } from "./lib/json-data";
+import JsonTable from "./components/JsonTable";
+import ChecksEditor from "./components/ChecksEditor";
+import { parseJson } from "./lib/json-data";
+import { formatResponseBody } from "./lib/format";
+import { extractJsonTable } from "./lib/json-table";
+import { diagnoseRequest } from "./lib/diagnostics";
+import { evaluateChecks } from "./lib/checks";
 import HtmlPreview from "./components/HtmlPreview";
 import EnvironmentIcon from "./components/EnvironmentIcon";
 import { cursorSet } from "./lib/theme-cursor";
@@ -67,7 +76,7 @@ import ProfilePanel from "./components/ProfilePanel";
 import BatchPanel from "./components/BatchPanel";
 import EditorSkeleton from "./components/EditorSkeleton";
 const CodeEditor = lazy(() => import("./components/CodeEditor"));
-type Section = "params" | "headers" | "body" | "auth" | "tls";
+type Section = "params" | "headers" | "body" | "auth" | "tls" | "checks";
 export default function App() {
   const store = useStore();
   const { t, i18n } = useTranslation();
@@ -86,7 +95,7 @@ export default function App() {
   const [responses, setResponses] = useState<Record<string, ApiResponse>>({});
   const [baselines, setBaselines] = useState<Record<string, ApiResponse>>({});
   const response = responses[store.activeId];
-  const [selectedResponseTab, setResponseTab] = useState<"pretty" | "raw" | "headers" | "jsonPreview" | "htmlPreview">(
+  const [selectedResponseTab, setResponseTab] = useState<"pretty" | "raw" | "headers" | "jsonPreview" | "table" | "htmlPreview" | "checks">(
     "pretty",
   );
   const [pending, setPending] = useState<string | null>(null);
@@ -316,18 +325,38 @@ export default function App() {
   const declaredResponseLanguage = bodyLanguage(response?.headers.find(([name]) => name.toLowerCase() === "content-type")?.[1], responseBody);
   const json = useMemo(() => {
     const body = response?.body;
-    if (!body || (declaredResponseLanguage !== "json" && !/^\s*[\[{]/.test(body))) return undefined;
-    try { return { value: parseJson(body) }; }
+    const clean = body?.replace(/^\uFEFF/, "");
+    if (!clean || (declaredResponseLanguage !== "json" && !/^\s*[\[{]/.test(clean))) return undefined;
+    try { return { value: parseJson(clean) }; }
     catch { return undefined; }
   }, [response?.body, declaredResponseLanguage]);
   const responseLanguage = json && declaredResponseLanguage === "plaintext" ? "json" : declaredResponseLanguage;
   const html = responseLanguage === "html" && Boolean(responseBody);
-  const responseTab = (selectedResponseTab === "jsonPreview" && !json) || (selectedResponseTab === "htmlPreview" && !html)
-    ? "pretty" : selectedResponseTab;
+  const tableData = useMemo(() => extractJsonTable(json?.value), [json]);
+  const mergedVariables = useMemo(
+    () => mergeVariables(store.globalVariables, environment.variables, store.localVariables),
+    [store.globalVariables, environment.variables, store.localVariables],
+  );
+  const diagnostics = useMemo(
+    () => (request ? diagnoseRequest(request, mergedVariables) : []),
+    [request, mergedVariables],
+  );
+  const checkResults = useMemo(
+    () => (response && request?.checks?.length ? evaluateChecks(request.checks, response, json?.value) : []),
+    [request?.checks, response, json],
+  );
+  const passedChecks = checkResults.filter((item) => item.passed).length;
+  const responseTab =
+    (selectedResponseTab === "jsonPreview" && !json) ||
+    (selectedResponseTab === "table" && !tableData) ||
+    (selectedResponseTab === "htmlPreview" && !html) ||
+    (selectedResponseTab === "checks" && checkResults.length === 0)
+      ? "pretty"
+      : selectedResponseTab;
   const requestContentType = request?.headers.find(({ enabled, key }) => enabled && key.trim().toLowerCase() === "content-type")?.value;
   const requestLanguage = bodyLanguage(requestContentType, request?.body || "{");
-  if (responseTab === "pretty" && responseLanguage === "json" && json) {
-    responseBody = stringifyJson(json.value, 2);
+  if (responseTab === "pretty") {
+    responseBody = formatResponseBody(responseBody, responseLanguage, json);
   }
   async function copyResponseText(text: string, wholeResponse = false) {
     try {
@@ -510,45 +539,55 @@ export default function App() {
                     .includes(search.toLowerCase()),
                 )
                 .map((h) => (
-                  <button
-                    className="history-item"
-                    key={h.id}
-                    onClick={() => {
-                      const existing = store.requests.find(
-                        (r) => r.id === h.request.id,
-                      );
-                      if (existing) store.open(existing.id);
-                      else {
-                        const restored = {
-                          ...h.request,
-                          id: crypto.randomUUID(),
-                        };
-                        store.importRequests([restored]);
-                        store.open(restored.id);
+                  <div className="history-entry" key={h.id}>
+                    <button
+                      className="history-item"
+                      onClick={() => {
+                        const existing = store.requests.find(
+                          (r) => r.id === h.request.id,
+                        );
+                        if (existing) store.open(existing.id);
+                        else {
+                          const restored = {
+                            ...h.request,
+                            id: crypto.randomUUID(),
+                          };
+                          store.importRequests([restored]);
+                          store.open(restored.id);
+                          setResponses((r) => ({
+                            ...r,
+                            [restored.id]: h.response,
+                          }));
+                        }
                         setResponses((r) => ({
                           ...r,
-                          [restored.id]: h.response,
+                          [h.request.id]: h.response,
                         }));
-                      }
-                      setResponses((r) => ({
-                        ...r,
-                        [h.request.id]: h.response,
-                      }));
-                    }}
-                  >
-                    <span
-                      className={`method-label ${h.request.method.toLowerCase()}`}
+                      }}
                     >
-                      {h.request.method}
-                    </span>
-                    <span>
-                      {h.request.name || h.request.url}
-                      <small>
-                        {new Date(h.at).toLocaleTimeString(store.language)} ·{" "}
-                        {h.response.status}
-                      </small>
-                    </span>
-                  </button>
+                      <span
+                        className={`method-label ${h.request.method.toLowerCase()}`}
+                      >
+                        {h.request.method}
+                      </span>
+                      <span>
+                        {h.request.name || h.request.url}
+                        <small>
+                          {new Date(h.at).toLocaleTimeString(store.language)} ·{" "}
+                          {h.response.status}
+                        </small>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button history-delete"
+                      aria-label={t("historyDelete")}
+                      title={t("historyDelete")}
+                      onClick={() => store.removeHistory(h.id)}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
                 ))}
             </>
           )}
@@ -755,8 +794,27 @@ export default function App() {
                   )}
                 </button>
               </div>
+              {diagnostics.length > 0 && (
+                <div className="request-diagnostics" role="note">
+                  {diagnostics.map((item) => (
+                    <div key={item.id} className={`diagnostic-chip ${item.severity}`}>
+                      <AlertTriangle size={13} aria-hidden="true" />
+                      <span>{t(`diag_${item.code}`, { detail: item.detail })}</span>
+                      {item.action === "add-json-content-type" && (
+                        <button
+                          type="button"
+                          className="text-button diagnostic-fix"
+                          onClick={() => update({ headers: [...request.headers, pair("Content-Type", "application/json")] })}
+                        >
+                          {t("diagAddJsonHeader")}
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="section-tabs">
-                {(["params", "headers", "body", "auth", "tls"] as const).map((s) => (
+                {(["params", "headers", "body", "auth", "tls", "checks"] as const).map((s) => (
                   <button
                     className={section === s ? "active" : ""}
                     aria-pressed={section === s}
@@ -767,6 +825,11 @@ export default function App() {
                     {(s === "params" || s === "headers") && (
                       <span>
                         {request[s].filter((p) => p.enabled && p.key).length}
+                      </span>
+                    )}
+                    {s === "checks" && (request.checks?.filter((c) => c.enabled).length ?? 0) > 0 && (
+                      <span>
+                        {request.checks!.filter((c) => c.enabled).length}
                       </span>
                     )}
                     {s === "auth" && request.auth !== "none" && (
@@ -824,6 +887,9 @@ export default function App() {
                 )}
                 {section === "tls" && (
                   <TlsEditor key={request.id} value={request.caCertificatePem ?? ""} onChange={(caCertificatePem) => update({ caCertificatePem })} />
+                )}
+                {section === "checks" && (
+                  <ChecksEditor checks={request.checks ?? []} onChange={(checks) => update({ checks })} />
                 )}
                 {section === "auth" && (
                   <div className="auth-panel">
@@ -898,6 +964,16 @@ export default function App() {
                       <span className="response-stat">
                         {(response.size / 1024).toFixed(2)} KB
                       </span>
+                      {checkResults.length > 0 && (
+                        <button
+                          type="button"
+                          className={`check-pill ${passedChecks === checkResults.length ? "ok" : "fail"}`}
+                          onClick={() => setResponseTab("checks")}
+                        >
+                          {passedChecks === checkResults.length ? <CheckCircle2 size={12} /> : <XCircle size={12} />}
+                          {t("checksSummary", { passed: passedChecks, total: checkResults.length })}
+                        </button>
+                      )}
                     </>
                   )}
                 </div>
@@ -946,20 +1022,28 @@ export default function App() {
                 <>
                   <div className="response-toolbar">
                     <div className="segmented">
-                      {(["pretty", "jsonPreview", "htmlPreview", "raw", "headers"] as const).filter((s) => (s !== "jsonPreview" || json) && (s !== "htmlPreview" || html)).map((s) => (
-                        <button
-                          className={responseTab === s ? "active" : ""}
-                          aria-pressed={responseTab === s}
-                          key={s}
-                          onClick={() => setResponseTab(s)}
-                        >
-                          {t(s === "headers" ? "responseHeaders" : s)}
-                        </button>
-                      ))}
+                      {(["pretty", "jsonPreview", "table", "htmlPreview", "raw", "headers", "checks"] as const)
+                        .filter(
+                          (s) =>
+                            (s !== "jsonPreview" || json) &&
+                            (s !== "table" || tableData) &&
+                            (s !== "htmlPreview" || html) &&
+                            (s !== "checks" || checkResults.length > 0),
+                        )
+                        .map((s) => (
+                          <button
+                            className={responseTab === s ? "active" : ""}
+                            aria-pressed={responseTab === s}
+                            key={s}
+                            onClick={() => setResponseTab(s)}
+                          >
+                            {t(s === "headers" ? "responseHeaders" : s === "table" ? "tablePreview" : s)}
+                          </button>
+                        ))}
                     </div>
                     <button
                       className="text-button"
-                      onClick={() => void copyResponseText(response.body, true)}
+                      onClick={() => void copyResponseText(responseTab === "pretty" ? responseBody : response.body, true)}
                     >
                       {copied ? <Check size={13} /> : <Copy size={13} />}{" "}
                       {t(copied ? "copied" : "copy")}
@@ -994,6 +1078,26 @@ export default function App() {
                           setMapping({ value, path, name: (key ?? "response").replace(/[^\w-]/g, "_"), invalid: false });
                           setModal("map");
                         }} />
+                    ) : responseTab === "table" && tableData ? (
+                      <JsonTable key={request.id} data={tableData} onCopy={(text) => void copyResponseText(text)} />
+                    ) : responseTab === "checks" && checkResults.length > 0 ? (
+                      <ul className="check-results-list">
+                        {checkResults.map((item) => (
+                          <li key={item.check.id} className={item.passed ? "ok" : "fail"}>
+                            {item.passed ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+                            <div>
+                              <strong>
+                                {t(`checkKind_${item.check.kind}`)}
+                                {item.check.target ? ` · ${item.check.target}` : ""}
+                                {item.check.expected ? ` (${item.check.expected})` : ""}
+                              </strong>
+                              <small>
+                                {t(item.passed ? "checkPassed" : "checkFailed")} · {t("checkActual")}: {item.actual}
+                              </small>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
                     ) : responseTab === "htmlPreview" ? (
                       <HtmlPreview value={responseBody} />
                     ) : responseBody ? (
@@ -1064,12 +1168,23 @@ export default function App() {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="modal-overlay" />
-          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" || modal === "batch" ? "settings-dialog" : ""} ${modal === "profiles" ? "profiles-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""}`}
+          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" || modal === "batch" ? "settings-dialog" : ""} ${modal === "profiles" ? "profiles-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""} ${modal === "workspaceName" || modal === "map" ? "compact-dialog" : ""}`}
             onOpenAutoFocus={(event) => {
               modalOpener.current = document.activeElement as HTMLElement | null;
-              if (!onboarding) return;
-              const input = document.querySelector<HTMLInputElement>(".profile-panel form input");
-              if (input) { event.preventDefault(); input.focus(); }
+              if (modal === "workspaceName") {
+                const input = document.querySelector<HTMLInputElement>(".workspace-name-input");
+                if (input) { event.preventDefault(); input.focus(); input.select(); }
+                return;
+              }
+              if (modal === "map") {
+                const input = document.querySelector<HTMLInputElement>(".map-name-input");
+                if (input) { event.preventDefault(); input.focus(); input.select(); }
+                return;
+              }
+              if (modal === "profiles" && !activeProfile) {
+                const input = document.querySelector<HTMLInputElement>(".profile-panel form input");
+                if (input) { event.preventDefault(); input.focus(); }
+              }
             }}
             onCloseAutoFocus={(event) => {
               if (!modalOpener.current?.isConnected) return;
@@ -1092,19 +1207,33 @@ export default function App() {
                 <X size={18} />
               </Dialog.Close>
             </div>
-            <Dialog.Description className="muted small">
-              {modal === "batch" ? t("batchIntro", { counter: "{{counter}}" }) : modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
+            <Dialog.Description className="muted small modal-description">
+              {modal === "batch" ? t("batchIntro", { counter: "{{counter}}" }) : modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "workspaceName" ? t("workspaceRenameDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
             </Dialog.Description>
             {modal === "batch" && request ? (
-              <BatchPanel request={request} variables={mergeVariables(store.globalVariables, environment.variables, store.localVariables)} timeoutMs={store.preferences.timeoutMs} onInspect={(result) => { setResponses((previous) => ({ ...previous, [request.id]: result })); setResponseTab("pretty"); closeModal(); }} />
+              <BatchPanel request={request} variables={mergedVariables} timeoutMs={store.preferences.timeoutMs} onInspect={(result) => { setResponses((previous) => ({ ...previous, [request.id]: result })); setResponseTab("pretty"); closeModal(); }} />
             ) : modal === "workspaceName" ? (
-              <form className="profile-panel" onSubmit={(event) => {
+              <form className="dialog-form" onSubmit={(event) => {
                 event.preventDefault();
                 store.setWorkspaceName(workspaceDraft.trim());
                 closeModal();
               }}>
-                <label>{t("workspaceName")}<input value={workspaceDraft} maxLength={64} onChange={(event) => setWorkspaceDraft(event.target.value)} /></label>
-                <button className="text-button action-button action-primary" type="submit">{t("done")}</button>
+                <label className="dialog-field">
+                  <span>{t("workspaceName")}</span>
+                  <input
+                    className="workspace-name-input"
+                    value={workspaceDraft}
+                    maxLength={64}
+                    onChange={(event) => setWorkspaceDraft(event.target.value)}
+                  />
+                </label>
+                <div className="dialog-form-actions">
+                  <Dialog.Close type="button" className="text-button action-button">{t("cancel")}</Dialog.Close>
+                  <button className="text-button action-button action-primary" type="submit">
+                    <Check size={15} />
+                    {t("done")}
+                  </button>
+                </div>
               </form>
             ) : modal === "settings" ? (
               <>
@@ -1131,7 +1260,7 @@ export default function App() {
                 </div>
               </>
             ) : modal === "map" ? (
-              <form className="profile-panel" onSubmit={(event) => {
+              <form className="dialog-form" onSubmit={(event) => {
                 event.preventDefault();
                 const name = mapping.name.trim();
                 if (!/^[\w-]+$/.test(name) || store.localVariables.some((entry) => entry.key === name)) {
@@ -1142,10 +1271,23 @@ export default function App() {
                 setModal(null);
                 setNotice(t("mapSaved", { name }));
               }}>
-                <label>{t("mapName")}<input value={mapping.name} aria-invalid={mapping.invalid}
-                  onChange={(event) => setMapping({ ...mapping, name: event.target.value, invalid: false })} /></label>
-                {mapping.invalid && <p role="alert">{t("mapInvalid")}</p>}
-                <button type="submit" className="text-button">{t("mapSave")}</button>
+                <label className="dialog-field">
+                  <span>{t("mapName")}</span>
+                  <input
+                    className="map-name-input"
+                    value={mapping.name}
+                    aria-invalid={mapping.invalid}
+                    onChange={(event) => setMapping({ ...mapping, name: event.target.value, invalid: false })}
+                  />
+                </label>
+                {mapping.invalid && <p role="alert" className="error-banner profile-error">{t("mapInvalid")}</p>}
+                <div className="dialog-form-actions">
+                  <Dialog.Close type="button" className="text-button action-button">{t("cancel")}</Dialog.Close>
+                  <button type="submit" className="text-button action-button action-primary">
+                    <Check size={15} />
+                    {t("mapSave")}
+                  </button>
+                </div>
               </form>
             ) : modal === "profiles" ? (
               <ProfilePanel onboarding={onboarding} onFinish={closeModal} />

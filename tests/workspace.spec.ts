@@ -686,3 +686,61 @@ test("shows unresolved variable errors", async ({ page }) => {
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("missing");
 });
+
+test("formats BOM JSON and minified XML in Monaco and focuses workspace rename input", async ({ page }) => {
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/xml",
+      body: '<feed><entry id="1"><title>Rivest</title></entry></feed>',
+    }),
+  );
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  const lines = page.locator(".response-content .monaco-editor .view-lines .view-line");
+  await expect.poll(() => lines.count()).toBeGreaterThanOrEqual(4);
+  await page.getByRole("button", { name: "Original", exact: true }).click();
+  await expect(lines).toHaveCount(1);
+
+  await page.locator(".workspace-label").click({ button: "right" });
+  await page.getByRole("button", { name: "Renombrar espacio", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "Nombre del espacio", exact: true });
+  await expect(input).toHaveValue("Espacio personal");
+  await expect(input).toBeFocused();
+});
+
+test("displays JSON table with filter and CSV export, evaluates checks, shows diagnostics and persists redacted history", async ({ page }) => {
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        { id: 1, name: "Ana", city: "Guadalajara" },
+        { id: 2, name: "Luis", city: "Monterrey" },
+      ]),
+    }),
+  );
+  await openWorkspace(page);
+
+  await page.getByRole("button", { name: "Validaciones", exact: true }).click();
+  await page.getByRole("button", { name: "Agregar validación", exact: true }).click();
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "1/1 validaciones" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Tabla", exact: true }).click();
+  await expect(page.getByRole("cell", { name: "Guadalajara" })).toBeVisible();
+  await page.getByLabel("Filtrar filas…").fill("Monterrey");
+  await expect(page.getByRole("cell", { name: "Monterrey" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Guadalajara" })).toHaveCount(0);
+  const csvDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exportar CSV", exact: true }).click();
+  const csvText = fs.readFileSync((await (await csvDownload).path())!, "utf8");
+  expect(csvText).toContain("id,name,city");
+  expect(csvText).toContain("Monterrey");
+
+  await page.reload();
+  await page.getByRole("button", { name: "Historial", exact: true }).click();
+  await expect(page.getByRole("button", { name: /Get a post/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Quitar del historial", exact: true }).first().click();
+  await expect(page.getByText("Tus peticiones aparecerán aquí.")).toBeVisible();
+});

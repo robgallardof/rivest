@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ResponseCheck } from "./checks";
 export const MAX_TIMEOUT_MS = 2_147_483_647;
 export const methods = [
   "GET",
@@ -31,6 +32,7 @@ export type Request = {
   password: string;
   collection: string;
   caCertificatePem?: string;
+  checks?: ResponseCheck[];
 };
 export type ApiResponse = {
   status: number;

@@ -6,7 +6,8 @@ export type JsonValue = null | boolean | number | ExactNumber | string | JsonVal
 const rawJSON = (JSON as typeof JSON & { rawJSON?: (source: string) => unknown }).rawJSON;
 
 export function parseJson(body: string): JsonValue {
-  return JSON.parse(body, (_key, value: unknown, context?: { source?: string }) =>
+  const clean = body.startsWith("\uFEFF") ? body.slice(1) : body;
+  return JSON.parse(clean, (_key, value: unknown, context?: { source?: string }) =>
     rawJSON && typeof value === "number" && context?.source !== undefined && String(value) !== context.source
       ? new ExactNumber(context.source)
       : value,

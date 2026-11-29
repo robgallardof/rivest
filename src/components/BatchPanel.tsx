@@ -4,6 +4,7 @@ import { counterValue, prepareBatchCase, runBatch, type Counter, type RunResult 
 import { executeRequest } from "../lib/transport";
 import { type ApiResponse, type Pair, type Request } from "../lib/models";
 import { parseJson } from "../lib/json-data";
+import { evaluateChecks } from "../lib/checks";
 
 export default function BatchPanel({ request, variables, timeoutMs, onInspect }: {
   request: Request; variables: Pair[]; timeoutMs: number; onInspect: (response: ApiResponse) => void;
@@ -72,10 +73,21 @@ export default function BatchPanel({ request, variables, timeoutMs, onInspect }:
       {running && <button className="text-button action-button" type="button" onClick={() => controller.current?.abort()}>{t("batchCancel")}</button>}
     </div>
     {(running || results.length > 0) && <p role="status">{t("batchProgress", progress)}</p>}
-    {results.length > 0 && <ol className="batch-results">{results.map((result, index) => <li key={index}>
-      <span>{index + 1}. {t(result.status === "completed" ? "batchCompleted" : result.status === "failed" ? "batchFailed" : "batchCancelled")}</span>
-      {result.status === "completed" && <button className="text-button action-button" type="button" onClick={() => onInspect(result.value)}>{t("batchInspect", { index: index + 1 })} · {result.value.status} · {result.value.durationMs} ms</button>}
-      {result.status === "failed" && <small>{result.error instanceof Error ? result.error.message : String(result.error)}</small>}
-    </li>)}</ol>}
+    {results.length > 0 && <ol className="batch-results">{results.map((result, index) => {
+      const checks = result.status === "completed" ? evaluateChecks(request.checks, result.value) : [];
+      const passedChecks = checks.filter((c) => c.passed).length;
+      return <li key={index}>
+        <span>
+          {index + 1}. {t(result.status === "completed" ? "batchCompleted" : result.status === "failed" ? "batchFailed" : "batchCancelled")}
+          {checks.length > 0 && (
+            <strong className={`check-pill ${passedChecks === checks.length ? "ok" : "fail"}`}>
+              {t("checksSummary", { passed: passedChecks, total: checks.length })}
+            </strong>
+          )}
+        </span>
+        {result.status === "completed" && <button className="text-button action-button" type="button" onClick={() => onInspect(result.value)}>{t("batchInspect", { index: index + 1 })} · {result.value.status} · {result.value.durationMs} ms</button>}
+        {result.status === "failed" && <small>{result.error instanceof Error ? result.error.message : String(result.error)}</small>}
+      </li>;
+    })}</ol>}
   </div>;
 }

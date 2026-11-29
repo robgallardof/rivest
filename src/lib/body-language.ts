@@ -17,7 +17,7 @@ export function bodyLanguage(contentType: string | undefined, body: string): str
   if (mime === "application/xml" || mime === "text/xml" || mime?.endsWith("+xml")) return "xml";
   if (mime) return Object.hasOwn(languages, mime) ? languages[mime] : "plaintext";
 
-  const start = body.trimStart();
+  const start = body.replace(/^\uFEFF/, "").trimStart();
   if (/^<!doctype html\b|^<html[\s>]/i.test(start)) return "html";
   if (/^<\?xml\b|^<[\w:-]+(?:\s|\/?>)/i.test(start)) return "xml";
   if (/^[\[{]/.test(start)) return "json";

@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { defaultPreferences, type Language, type Preferences, type Profile, type Theme } from "./profile";
 export { isLightTheme, themes, type Theme } from "./profile";
+import { persistHistory } from "./history-storage";
 import {
   type Request,
   type Environment,
@@ -53,6 +54,7 @@ type State = {
   addProfile: (name: string, configuration?: Omit<Profile, "id" | "name">) => void;
   switchProfile: (id: string) => void;
   renameProfile: (name: string) => void;
+  removeProfile: (id: string) => void;
   dismissProfilePrompt: () => void;
   configure: (patch: Partial<State["preferences"]>) => void;
   setGlobals: (variables: Pair[]) => void;
@@ -70,6 +72,7 @@ type State = {
   setEnvironment: (id: string) => void;
   saveEnvironment: (environment: Environment) => void;
   record: (item: HistoryItem) => void;
+  removeHistory: (id: string) => void;
   clearHistory: () => void;
   importRequests: (requests: Request[]) => void;
 };
@@ -132,6 +135,19 @@ export const useStore = create<State>()(
       renameProfile: (name) => set((s) => ({
         profiles: s.profiles.map((profile) => profile.id === s.activeProfileId ? { ...profile, name } : profile),
       })),
+      removeProfile: (id) => set((s) => {
+        const remaining = savedProfiles(s).filter((profile) => profile.id !== id);
+        if (s.activeProfileId !== id) return { profiles: remaining };
+        const fallback = remaining[0];
+        if (!fallback) return { profiles: [], activeProfileId: null };
+        return {
+          profiles: remaining,
+          activeProfileId: fallback.id,
+          theme: fallback.theme,
+          language: fallback.language,
+          preferences: fallback.preferences,
+        };
+      }),
       configure: (patch) =>
         set((s) => ({ preferences: { ...s.preferences, ...patch } })),
       setGlobals: (globalVariables) => set({ globalVariables }),
@@ -210,6 +226,8 @@ export const useStore = create<State>()(
         })),
       record: (item) =>
         set((s) => ({ history: [item, ...s.history].slice(0, 100) })),
+      removeHistory: (id) =>
+        set((s) => ({ history: s.history.filter((entry) => entry.id !== id) })),
       clearHistory: () => set({ history: [] }),
       importRequests: (requests) =>
         set((s) => ({ requests: [...s.requests, ...requests] })),
@@ -243,7 +261,7 @@ export const useStore = create<State>()(
             (h) => !/(authorization|cookie|api.?key|token|secret)/i.test(h.key),
           ),
         })),
-        history: [],
+        history: persistHistory(s.history),
         localVariables: [],
         globalVariables: s.globalVariables.filter(
           (v) => !v.secret && !/(token|secret|password|api.?key)/i.test(v.key),

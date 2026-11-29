@@ -1,5 +1,5 @@
 import Editor, { loader } from "@monaco-editor/react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import * as monaco from "monaco-editor/editor/editor.api.js";
 import "monaco-editor/language/json/monaco.contribution.js";
 import "monaco-editor/languages/definitions/css/register.js";
@@ -39,9 +39,26 @@ export default function CodeEditor({
   const customPalette = useStore((s) => s.preferences.palette);
   const colorMode = useStore((s) => s.preferences.colorMode);
   const fontSize = useStore((s) => s.preferences.fontSize);
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   useEffect(() => {
-    void document.fonts.load('13px Poppins').then(() => monaco.editor.remeasureFonts()).catch(() => {});
-  }, []);
+    let active = true;
+    const remeasure = () => {
+      if (!active) return;
+      monaco.editor.remeasureFonts();
+      editorRef.current?.layout();
+    };
+    void Promise.allSettled([
+      document.fonts.ready,
+      document.fonts.load(`${fontSize}px Poppins`),
+    ]).then(remeasure);
+    return () => {
+      active = false;
+    };
+  }, [fontSize]);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => editorRef.current?.layout());
+    return () => cancelAnimationFrame(id);
+  }, [value, language, fontSize]);
   useEffect(() => {
     const palette = getComputedStyle(document.documentElement);
     const color = (token: string) => {
@@ -97,6 +114,11 @@ export default function CodeEditor({
       theme={editorTheme}
       value={value}
       onChange={(v) => onChange?.(v || "")}
+      onMount={(editor) => {
+        editorRef.current = editor;
+        monaco.editor.remeasureFonts();
+        requestAnimationFrame(() => editor.layout());
+      }}
       loading={<EditorSkeleton />}
       options={{
         readOnly,
