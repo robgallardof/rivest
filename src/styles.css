@@ -86,6 +86,8 @@
 }
 body {
   margin: 0;
+  min-height: 100%;
+  background: var(--bg);
 }
 button,
 input,
@@ -144,7 +146,7 @@ kbd {
   display: grid;
   grid-template-columns: 62px 258px minmax(0, 1fr);
   height: 100dvh;
-  min-height: 650px;
+  min-height: 0;
   overflow: hidden;
 }
 .rail {
