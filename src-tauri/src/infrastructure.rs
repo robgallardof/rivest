@@ -1,14 +1,16 @@
+#[cfg(target_os = "windows")]
+use crate::domain::is_msix_executable_path;
 use crate::domain::{
-    is_msix_executable_path, is_trusted_github_download_url, AppUpdater, Distribution, HttpRequest,
-    HttpResponse, HttpTransport, UpdateManifest, UpdateProgress, UpdaterCapabilities,
-    LATEST_RELEASE_API_URL, MAX_UPDATE_BYTES,
+    is_trusted_github_download_url, AppUpdater, Distribution, HttpRequest, HttpResponse,
+    HttpTransport, UpdateManifest, UpdateProgress, UpdaterCapabilities, LATEST_RELEASE_API_URL,
+    MAX_UPDATE_BYTES,
 };
 use sha2::{Digest, Sha256};
 use std::{
     error::Error,
     fs,
     io::{Error as IoError, ErrorKind, Write},
-    path::{Path, PathBuf},
+    path::Path,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -139,6 +141,7 @@ fn bytes_to_hex(bytes: &[u8]) -> String {
     out
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn encode_base64(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
@@ -162,6 +165,7 @@ fn encode_base64(input: &[u8]) -> String {
     out
 }
 
+#[cfg(target_os = "windows")]
 fn encode_powershell_utf16le(script: &str) -> String {
     let bytes: Vec<u8> = script
         .encode_utf16()
@@ -170,10 +174,12 @@ fn encode_powershell_utf16le(script: &str) -> String {
     encode_base64(&bytes)
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn ps_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
+#[cfg(any(target_os = "windows", test))]
 fn build_windows_updater_script(
     pid: u32,
     installer_path: &Path,
@@ -206,6 +212,7 @@ Remove-Item -LiteralPath {dir} -Recurse -Force -ErrorAction SilentlyContinue
 #[cfg(target_os = "windows")]
 fn spawn_windows_updater(installer_path: &Path, staging_dir: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
+    use std::path::PathBuf;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
 
@@ -375,13 +382,10 @@ impl AppUpdater for GitHubUpdater {
             let mut downloaded: u64 = 0;
             let mut last_emitted: u64 = 0;
 
-            while let Some(chunk) = tokio::time::timeout(
-                Duration::from_secs(60),
-                response.chunk(),
-            )
-            .await
-            .map_err(|_| "Update download stalled".to_string())?
-            .map_err(safe_transport_message)?
+            while let Some(chunk) = tokio::time::timeout(Duration::from_secs(60), response.chunk())
+                .await
+                .map_err(|_| "Update download stalled".to_string())?
+                .map_err(safe_transport_message)?
             {
                 downloaded = downloaded.saturating_add(chunk.len() as u64);
                 if downloaded > MAX_UPDATE_BYTES {

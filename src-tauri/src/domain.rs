@@ -8,6 +8,7 @@ pub const LATEST_RELEASE_API_URL: &str =
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Distribution {
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     Desktop,
     Msix,
     #[cfg_attr(target_os = "windows", allow(dead_code))]
@@ -113,11 +114,15 @@ pub fn select_windows_update_manifest(
     let installer = assets
         .iter()
         .find(|asset| asset.name == expected_name)
-        .ok_or_else(|| format!("Windows installer asset {expected_name} is missing from the release"))?;
+        .ok_or_else(|| {
+            format!("Windows installer asset {expected_name} is missing from the release")
+        })?;
     let checksums = assets
         .iter()
         .find(|asset| asset.name == "SHA256SUMS.txt")
-        .ok_or_else(|| "Release SHA256SUMS.txt is missing; refusing unverified update".to_string())?;
+        .ok_or_else(|| {
+            "Release SHA256SUMS.txt is missing; refusing unverified update".to_string()
+        })?;
     if !is_trusted_github_download_url(&installer.browser_download_url)
         || !is_trusted_github_download_url(&checksums.browser_download_url)
     {
@@ -146,10 +151,7 @@ pub fn parse_sha256_for_asset(sums_text: &str, asset_name: &str) -> Option<Strin
         let mut parts = line.split_whitespace();
         let hash = parts.next()?;
         let file = parts.next()?.trim_start_matches('*');
-        if file == asset_name
-            && hash.len() == 64
-            && hash.bytes().all(|b| b.is_ascii_hexdigit())
-        {
+        if file == asset_name && hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Some(hash.to_ascii_lowercase());
         }
     }
@@ -329,13 +331,17 @@ mod tests {
         assert_eq!(manifest.version, "1.2.0");
         assert_eq!(manifest.asset_name, "Rivest_1.2.0_x64-setup.exe");
 
-        assert!(select_windows_update_manifest(json, "1.2.0").unwrap().is_none());
+        assert!(select_windows_update_manifest(json, "1.2.0")
+            .unwrap()
+            .is_none());
 
         let untrusted = json.replace("https://github.com", "https://evil.example.com");
         assert!(select_windows_update_manifest(&untrusted, "1.1.3").is_err());
 
         let prerelease = json.replace("\"prerelease\": false", "\"prerelease\": true");
-        assert!(select_windows_update_manifest(&prerelease, "1.1.3").unwrap().is_none());
+        assert!(select_windows_update_manifest(&prerelease, "1.1.3")
+            .unwrap()
+            .is_none());
     }
 
     #[test]
@@ -349,7 +355,13 @@ mod tests {
             Some(hash)
         );
         assert_eq!(parse_sha256_for_asset(&sums, "missing.exe"), None);
-        assert_eq!(parse_sha256_for_asset("not-a-hash  Rivest_1.2.0_x64-setup.exe", "Rivest_1.2.0_x64-setup.exe"), None);
+        assert_eq!(
+            parse_sha256_for_asset(
+                "not-a-hash  Rivest_1.2.0_x64-setup.exe",
+                "Rivest_1.2.0_x64-setup.exe"
+            ),
+            None
+        );
     }
 
     #[test]

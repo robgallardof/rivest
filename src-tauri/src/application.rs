@@ -42,9 +42,13 @@ pub async fn install_update(
     let sums_text = updater
         .fetch_checksums(&manifest.checksums_url, current_version)
         .await?;
-    let expected_sha256 = parse_sha256_for_asset(&sums_text, &manifest.asset_name).ok_or_else(
-        || format!("Checksum for {} was not found in SHA256SUMS.txt", manifest.asset_name),
-    )?;
+    let expected_sha256 =
+        parse_sha256_for_asset(&sums_text, &manifest.asset_name).ok_or_else(|| {
+            format!(
+                "Checksum for {} was not found in SHA256SUMS.txt",
+                manifest.asset_name
+            )
+        })?;
 
     updater
         .download_verify_and_launch(&manifest, &expected_sha256, current_version, on_progress)
