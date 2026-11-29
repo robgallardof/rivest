@@ -1,7 +1,13 @@
 import Editor, { loader } from "@monaco-editor/react";
 import { useEffect, useRef } from "react";
 import * as monaco from "monaco-editor/editor/editor.api.js";
-import "monaco-editor/language/json/monaco.contribution.js";
+import "monaco-editor/editor/browser/coreCommands.js";
+import "monaco-editor/editor/contrib/bracketMatching/browser/bracketMatching.js";
+import "monaco-editor/editor/contrib/clipboard/browser/clipboard.js";
+import "monaco-editor/editor/contrib/contextmenu/browser/contextmenu.js";
+import "monaco-editor/editor/contrib/find/browser/findController.js";
+import "monaco-editor/editor/contrib/folding/browser/folding.js";
+import "monaco-editor/languages/features/json/register.js";
 import "monaco-editor/languages/definitions/css/register.js";
 import "monaco-editor/languages/definitions/html/register.js";
 import "monaco-editor/languages/definitions/javascript/register.js";
@@ -10,7 +16,7 @@ import "monaco-editor/languages/definitions/sql/register.js";
 import "monaco-editor/languages/definitions/xml/register.js";
 import "monaco-editor/languages/definitions/yaml/register.js";
 import EditorWorker from "monaco-editor/editor/editor.worker.js?worker";
-import JsonWorker from "monaco-editor/language/json/json.worker.js?worker";
+import JsonWorker from "monaco-editor/languages/features/json/json.worker.js?worker";
 import EditorSkeleton from "./EditorSkeleton";
 import { isLightTheme, useStore } from "../lib/store";
 // Workers and editor are bundled locally: the desktop app never needs a CDN.
@@ -20,6 +26,8 @@ self.MonacoEnvironment = {
 };
 loader.config({ monaco });
 const editorTheme = "rivet";
+const editorFontFamily =
+  '"Cascadia Mono", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace';
 
 export default function CodeEditor({
   value,
@@ -38,7 +46,12 @@ export default function CodeEditor({
   const accent = useStore((s) => s.preferences.accent);
   const customPalette = useStore((s) => s.preferences.palette);
   const colorMode = useStore((s) => s.preferences.colorMode);
-  const fontSize = useStore((s) => s.preferences.fontSize);
+  const rawFontSize = useStore((s) => s.preferences.fontSize);
+  const fontSize =
+    Number.isFinite(rawFontSize) && rawFontSize >= 10 && rawFontSize <= 32
+      ? rawFontSize
+      : 13;
+  const lineHeight = Math.round(fontSize * 1.6);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
   useEffect(() => {
     let active = true;
@@ -47,18 +60,20 @@ export default function CodeEditor({
       monaco.editor.remeasureFonts();
       editorRef.current?.layout();
     };
-    void Promise.allSettled([
-      document.fonts.ready,
-      document.fonts.load(`${fontSize}px Poppins`),
-    ]).then(remeasure);
+    void document.fonts.ready.then(remeasure);
     return () => {
       active = false;
     };
   }, [fontSize]);
   useEffect(() => {
-    const id = requestAnimationFrame(() => editorRef.current?.layout());
+    const id = requestAnimationFrame(() => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      editor.layout();
+      if (readOnly) editor.setScrollPosition({ scrollTop: 0, scrollLeft: 0 });
+    });
     return () => cancelAnimationFrame(id);
-  }, [value, language, fontSize]);
+  }, [value, language, fontSize, readOnly]);
   useEffect(() => {
     const palette = getComputedStyle(document.documentElement);
     const color = (token: string) => {
@@ -126,9 +141,8 @@ export default function CodeEditor({
         scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
         minimap: { enabled: false },
         fontSize,
-        fontFamily: "Poppins, Consolas, monospace",
-        disableMonospaceOptimizations: true,
-        lineHeight: Math.round(fontSize * 1.6),
+        fontFamily: editorFontFamily,
+        lineHeight,
         padding: { top: 18, bottom: 18 },
         scrollBeyondLastLine: false,
         automaticLayout: true,

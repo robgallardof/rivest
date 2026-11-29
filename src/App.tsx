@@ -103,8 +103,8 @@ export default function App() {
   const [responses, setResponses] = useState<Record<string, ApiResponse>>({});
   const [baselines, setBaselines] = useState<Record<string, ApiResponse>>({});
   const response = responses[store.activeId];
-  const [selectedResponseTab, setResponseTab] = useState<"pretty" | "raw" | "headers" | "jsonPreview" | "table" | "htmlPreview" | "checks">(
-    "pretty",
+  const [selectedResponseTab, setResponseTab] = useState<"body" | "headers" | "jsonPreview" | "table" | "htmlPreview" | "checks">(
+    "body",
   );
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -431,12 +431,13 @@ export default function App() {
     (selectedResponseTab === "table" && !tableData) ||
     (selectedResponseTab === "htmlPreview" && !html) ||
     (selectedResponseTab === "checks" && checkResults.length === 0)
-      ? "pretty"
+      ? "body"
       : selectedResponseTab;
   const requestContentType = request?.headers.find(({ enabled, key }) => enabled && key.trim().toLowerCase() === "content-type")?.value;
   const requestLanguage = bodyLanguage(requestContentType, request?.body || "{");
-  if (responseTab === "pretty") {
-    responseBody = formatResponseBody(responseBody, responseLanguage, json);
+  const formattedResponseBody = formatResponseBody(responseBody, responseLanguage, json);
+  if (responseTab === "body") {
+    responseBody = formattedResponseBody;
   }
   async function copyResponseText(text: string, wholeResponse = false) {
     try {
@@ -1137,7 +1138,7 @@ export default function App() {
                 <>
                   <div className="response-toolbar">
                     <div className="segmented">
-                      {(["pretty", "jsonPreview", "table", "htmlPreview", "raw", "headers", "checks"] as const)
+                      {(["body", "jsonPreview", "table", "htmlPreview", "headers", "checks"] as const)
                         .filter(
                           (s) =>
                             (s !== "jsonPreview" || json) &&
@@ -1158,7 +1159,7 @@ export default function App() {
                     </div>
                     <button
                       className="text-button"
-                      onClick={() => void copyResponseText(responseTab === "pretty" ? responseBody : response.body, true)}
+                      onClick={() => void copyResponseText(formattedResponseBody || response.body, true)}
                     >
                       {copied ? <Check size={13} /> : <Copy size={13} />}{" "}
                       {t(copied ? "copied" : "copy")}
@@ -1326,7 +1327,7 @@ export default function App() {
               {modal === "batch" ? t("batchIntro", { counter: "{{counter}}" }) : modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "workspaceName" ? t("workspaceRenameDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
             </Dialog.Description>
             {modal === "batch" && request ? (
-              <BatchPanel request={request} variables={mergedVariables} timeoutMs={store.preferences.timeoutMs} onInspect={(result) => { setResponses((previous) => ({ ...previous, [request.id]: result })); setResponseTab("pretty"); closeModal(); }} />
+              <BatchPanel request={request} variables={mergedVariables} timeoutMs={store.preferences.timeoutMs} onInspect={(result) => { setResponses((previous) => ({ ...previous, [request.id]: result })); setResponseTab("body"); closeModal(); }} />
             ) : modal === "workspaceName" ? (
               <form className="dialog-form" onSubmit={(event) => {
                 event.preventDefault();

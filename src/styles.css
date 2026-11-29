@@ -2281,6 +2281,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   display: flex;
   flex-direction: column;
 }
+.response-content > section,
 .body-editor > section {
   flex: 1;
   min-height: 0;

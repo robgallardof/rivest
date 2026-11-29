@@ -110,12 +110,18 @@ test("sends a request, displays JSON and records history", async ({ page }) => {
   ).toBeVisible();
 });
 test("formats minified JSON from a GET and keeps Monaco lines separate", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
   const raw = '{"id":1,"nested":{"name":"Rivest"},"items":[1,2]}';
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
     route.fulfill({ status: 200, contentType: "text/plain", body: raw }),
   );
   await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  const toolbar = page.locator(".response-toolbar");
+  await expect(toolbar.getByRole("button", { name: "Cuerpo", exact: true })).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "Formateado", exact: true })).toHaveCount(0);
+  await expect(toolbar.getByRole("button", { name: "Original", exact: true })).toHaveCount(0);
   const lines = page.locator(".response-content .monaco-editor .view-lines .view-line");
   await expect.poll(() => lines.count()).toBeGreaterThan(5);
   await expect.poll(async () => {
@@ -127,9 +133,9 @@ test("formats minified JSON from a GET and keeps Monaco lines separate", async (
       tops.every((position, index) => index === 0 || position - tops[index - 1] >= 12)
     );
   }).toBe(true);
-  await page.getByRole("button", { name: "Original", exact: true }).click();
-  await expect(lines).toHaveCount(1);
-  await expect(lines.first()).toContainText('"nested"');
+  const builtIndex = fs.readFileSync(path.resolve("dist", "index.html"), "utf8");
+  expect(builtIndex).not.toMatch(/<style[\s>]/i);
+  expect(errors).toEqual([]);
 });
 test("runs multiple JSON payloads with counters and inspects a response", async ({ page }) => {
   const bodies: unknown[] = [];
@@ -276,7 +282,7 @@ test("applies palette and font size to Monaco on an open response", async ({ pag
   await theme.selectOption("lavender");
   await expect(background).toHaveCSS("background-color", "rgb(249, 245, 255)");
   await expect(jsonKey).toHaveCSS("color", "rgb(105, 57, 145)");
-  await expect(lines).toHaveCSS("font-family", /Poppins/);
+  await expect(lines).toHaveCSS("font-family", /Consolas|Cascadia Mono|monospace/);
   await expect(page.locator("html")).toHaveCSS("font-family", /Poppins/);
   await theme.selectOption("paper");
   await page.getByRole("combobox", { name: /Tamaño de letra de la aplicación/ }).selectOption("18");
@@ -284,7 +290,8 @@ test("applies palette and font size to Monaco on an open response", async ({ pag
   await expect(page.locator("html")).toHaveCSS("font-size", "18px");
   await expect(lines).toHaveCSS("line-height", "29px");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Original", exact: true }).click();
+  await page.locator(".response-toolbar").getByRole("button", { name: "Encabezados de respuesta", exact: true }).click();
+  await page.locator(".response-toolbar").getByRole("button", { name: "Cuerpo", exact: true }).click();
   await expect(background).toHaveCSS("background-color", "rgb(255, 253, 247)");
   await expect(lines).toHaveCSS("font-size", "18px");
 });
@@ -375,15 +382,13 @@ test("remembers environment appearance and exposes context commands", async ({ p
   await expect(page.locator(".request-name")).toHaveValue(/Copiar/);
 });
 
-test("highlights XML in both response views without changing the body", async ({ page }) => {
+test("highlights XML in the formatted response body", async ({ page }) => {
   await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
     route.fulfill({ contentType: "application/atom+xml; charset=utf-8", body: '<entry id="42" />' }),
   );
   await openWorkspace(page);
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   const lines = page.locator(".response-content .view-lines");
-  await expect(lines.getByText("entry", { exact: true })).toHaveCSS("color", "rgb(173, 202, 236)");
-  await page.getByRole("button", { name: "Original", exact: true }).click();
   await expect(lines.getByText("entry", { exact: true })).toHaveCSS("color", "rgb(173, 202, 236)");
 });
 
@@ -706,8 +711,6 @@ test("formats BOM JSON and minified XML in Monaco and focuses workspace rename i
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   const lines = page.locator(".response-content .monaco-editor .view-lines .view-line");
   await expect.poll(() => lines.count()).toBeGreaterThanOrEqual(4);
-  await page.getByRole("button", { name: "Original", exact: true }).click();
-  await expect(lines).toHaveCount(1);
 
   await page.locator(".workspace-label").click({ button: "right" });
   await page.getByRole("button", { name: "Renombrar espacio", exact: true }).click();

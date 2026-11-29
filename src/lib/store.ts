@@ -132,7 +132,13 @@ export const useStore = create<State>()(
         const profile = s.profiles.find((entry) => entry.id === id);
         if (!profile) return s;
         const { theme, language, preferences } = profile;
-        return { activeProfileId: id, theme, language, preferences, profiles: savedProfiles(s) };
+        return {
+          activeProfileId: id,
+          theme,
+          language,
+          preferences: { ...defaultPreferences, ...preferences },
+          profiles: savedProfiles(s),
+        };
       }),
       renameProfile: (name) => set((s) => ({
         profiles: s.profiles.map((profile) => profile.id === s.activeProfileId ? { ...profile, name } : profile),
@@ -147,7 +153,7 @@ export const useStore = create<State>()(
           activeProfileId: fallback.id,
           theme: fallback.theme,
           language: fallback.language,
-          preferences: fallback.preferences,
+          preferences: { ...defaultPreferences, ...fallback.preferences },
         };
       }),
       configure: (patch) =>
