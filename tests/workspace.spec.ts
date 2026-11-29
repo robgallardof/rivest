@@ -118,8 +118,15 @@ test("formats minified JSON from a GET and keeps Monaco lines separate", async (
   await page.getByRole("button", { name: "Enviar", exact: true }).click();
   const lines = page.locator(".response-content .monaco-editor .view-lines .view-line");
   await expect.poll(() => lines.count()).toBeGreaterThan(5);
-  const positions = await lines.evaluateAll((items) => items.slice(0, 5).map((item) => item.getBoundingClientRect().top));
-  expect(positions.every((position, index) => index === 0 || position > positions[index - 1])).toBe(true);
+  await expect.poll(async () => {
+    const tops = await lines.evaluateAll((items) =>
+      items.map((item) => Math.round(item.getBoundingClientRect().top)).sort((a, b) => a - b),
+    );
+    return (
+      tops.length > 5 &&
+      tops.every((position, index) => index === 0 || position - tops[index - 1] >= 12)
+    );
+  }).toBe(true);
   await page.getByRole("button", { name: "Original", exact: true }).click();
   await expect(lines).toHaveCount(1);
   await expect(lines.first()).toContainText('"nested"');
