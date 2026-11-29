@@ -744,3 +744,89 @@ test("displays JSON table with filter and CSV export, evaluates checks, shows di
   await page.getByRole("button", { name: "Quitar del historial", exact: true }).first().click();
   await expect(page.getByText("Tus peticiones aparecerán aquí.")).toBeVisible();
 });
+
+test("downloads and installs an update inside desktop builds with live progress", async ({ page }) => {
+  await page.addInitScript(() => {
+    const listeners = new Map<string, Array<(event: { payload: unknown }) => void>>();
+    (window as unknown as { __TAURI__?: unknown }).__TAURI__ = {
+      core: {
+        invoke: async (command: string) => {
+          if (command === "updater_capabilities") {
+            return { canSelfUpdate: true, distribution: "desktop" };
+          }
+          if (command === "send_request") {
+            return {
+              status: 200,
+              statusText: "OK",
+              headers: [["content-type", "application/json"]],
+              body: JSON.stringify({ tag_name: "v99.0.1", draft: false, prerelease: false }),
+              durationMs: 12,
+              size: 64,
+            };
+          }
+          if (command === "install_update") {
+            const emit = (payload: unknown) => {
+              for (const fn of listeners.get("rivest-update-progress") ?? []) fn({ payload });
+            };
+            emit({ phase: "downloading", version: "99.0.1", downloadedBytes: 5_000_000, totalBytes: 10_000_000 });
+            await new Promise((r) => setTimeout(r, 60));
+            emit({ phase: "verifying", version: "99.0.1", downloadedBytes: 10_000_000, totalBytes: 10_000_000 });
+            await new Promise((r) => setTimeout(r, 60));
+            emit({ phase: "installing", version: "99.0.1", downloadedBytes: 10_000_000, totalBytes: 10_000_000 });
+            return "99.0.1";
+          }
+          return null;
+        },
+      },
+      event: {
+        listen: async (event: string, handler: (event: { payload: unknown }) => void) => {
+          const list = listeners.get(event) ?? [];
+          list.push(handler);
+          listeners.set(event, list);
+          return () => {
+            listeners.set(event, (listeners.get(event) ?? []).filter((item) => item !== handler));
+          };
+        },
+      },
+    };
+  });
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Preferencias", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Buscar actualizaciones", exact: true }).click();
+  const updateBtn = dialog.getByRole("button", { name: "Descargar e instalar", exact: true });
+  await expect(updateBtn).toBeVisible();
+  await updateBtn.click();
+  await expect(dialog.getByText(/Instalando v99\.0\.1 y reiniciando/)).toBeVisible();
+});
+
+test("collapses, expands and renames collections inline from the sidebar", async ({ page }) => {
+  await openWorkspace(page);
+  const collectionBtn = page.locator("button.collection-title", { hasText: "Getting started" });
+  await expect(collectionBtn).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /Browse users/ })).toBeVisible();
+
+  await collectionBtn.click();
+  await expect(collectionBtn).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: /Browse users/ })).toHaveCount(0);
+
+  await collectionBtn.click();
+  await expect(collectionBtn).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /Browse users/ })).toBeVisible();
+
+  await collectionBtn.click({ button: "right" });
+  await page.getByRole("button", { name: "Renombrar colección", exact: true }).click();
+  const inlineInput = page.locator(".collection-rename-input");
+  await expect(inlineInput).toBeFocused();
+  await expect(inlineInput).toHaveValue("Getting started");
+  await inlineInput.fill("API Core");
+  await inlineInput.press("Enter");
+
+  const renamedBtn = page.locator("button.collection-title", { hasText: "API Core" });
+  await expect(renamedBtn).toBeVisible();
+  await renamedBtn.click({ button: "right" });
+  await page.getByRole("button", { name: "Nueva petición aquí", exact: true }).click();
+  await expect(renamedBtn.locator("small")).toHaveText("4");
+  await page.reload();
+  await expect(page.locator("button.collection-title", { hasText: "API Core" })).toBeVisible();
+});

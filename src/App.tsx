@@ -70,7 +70,15 @@ import HtmlPreview from "./components/HtmlPreview";
 import EnvironmentIcon from "./components/EnvironmentIcon";
 import { cursorSet } from "./lib/theme-cursor";
 import { changeColorMode, defaultPalette, paletteTokens, resolvePalette } from "./lib/profile";
-import { appVersion, checkRelease, openExternalPage } from "./lib/releases";
+import {
+  appVersion,
+  checkRelease,
+  getUpdaterCapabilities,
+  installAppUpdate,
+  openExternalPage,
+  type UpdateProgress,
+  type UpdaterCapabilities,
+} from "./lib/releases";
 import TransferPanel from "./components/TransferPanel";
 import ProfilePanel from "./components/ProfilePanel";
 import BatchPanel from "./components/BatchPanel";
@@ -101,26 +109,62 @@ export default function App() {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [context, setContext] = useState<{ request?: Request; x: number; y: number } | null>(null);
+  const [context, setContext] = useState<{ request?: Request; collection?: string; x: number; y: number } | null>(null);
   const [workspaceDraft, setWorkspaceDraft] = useState("");
+  const [collapsedCollections, setCollapsedCollections] = useState<Record<string, boolean>>({});
+  const [renamingCollection, setRenamingCollection] = useState<{ original: string; draft: string } | null>(null);
+  const collectionRenameInput = useRef<HTMLInputElement>(null);
   const contextOpener = useRef<HTMLElement | null>(null);
   const contextMenu = useRef<HTMLDivElement>(null);
   useEffect(() => { if (context) contextMenu.current?.querySelector("button")?.focus(); }, [context]);
-  function openContext(event: MouseEvent, request?: Request) {
+  useEffect(() => {
+    if (!renamingCollection) return;
+    requestAnimationFrame(() => {
+      collectionRenameInput.current?.focus();
+      collectionRenameInput.current?.select();
+    });
+  }, [renamingCollection?.original]);
+  function toggleCollection(name: string) {
+    setCollapsedCollections((prev) => ({ ...prev, [name]: !prev[name] }));
+  }
+  function commitCollectionRename() {
+    if (!renamingCollection) return;
+    const nextName = renamingCollection.draft.trim();
+    const original = renamingCollection.original;
+    setRenamingCollection(null);
+    if (!nextName || nextName === original) return;
+    store.renameCollection(original, nextName);
+    setCollapsedCollections((prev) => {
+      if (!(original in prev)) return prev;
+      const next = { ...prev };
+      next[nextName] = next[original];
+      delete next[original];
+      return next;
+    });
+  }
+  function openContext(event: MouseEvent, request?: Request, collection?: string) {
     if (event.defaultPrevented) return;
     event.preventDefault();
     const bounds = event.currentTarget.getBoundingClientRect();
     contextOpener.current = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>("button, [tabindex]") : null;
-    setContext({ request, x: event.clientX || bounds.left,
-      y: Math.min(event.clientY || bounds.bottom, window.innerHeight - 116) });
+    setContext({ request, collection, x: event.clientX || bounds.left,
+      y: Math.min(event.clientY || bounds.bottom, window.innerHeight - 148) });
   }
   const [releaseStatus, setUpdate] = useState<{ status: "idle" | "checking" | "current" | "failed" | "available"; version?: string }>({ status: "idle" });
   const [dismissedUpdate, setDismissedUpdate] = useState<string>();
+  const [updaterCaps, setUpdaterCaps] = useState<UpdaterCapabilities>({ canSelfUpdate: false, distribution: "browser" });
+  const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
+  const [installingUpdate, setInstallingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState("");
   const checking = useRef<AbortController | null>(null);
+  useEffect(() => {
+    void getUpdaterCapabilities().then(setUpdaterCaps);
+  }, []);
   const checkForUpdates = useCallback(async () => {
     if (checking.current) return;
     const controller = new AbortController();
     checking.current = controller;
+    setUpdateError("");
     setUpdate({ status: "checking" });
     try {
       const version = await checkRelease(controller.signal);
@@ -128,6 +172,42 @@ export default function App() {
     } catch { setUpdate({ status: "failed" }); }
     finally { checking.current = null; }
   }, []);
+  const startSelfUpdate = useCallback(async () => {
+    if (installingUpdate) return;
+    setInstallingUpdate(true);
+    setUpdateError("");
+    setUpdateProgress({
+      phase: "downloading",
+      version: releaseStatus.version ?? "",
+      downloadedBytes: 0,
+      totalBytes: null,
+    });
+    try {
+      const version = await installAppUpdate((progress) => setUpdateProgress(progress));
+      setUpdateProgress((current) => ({
+        phase: "installing",
+        version: version || current?.version || releaseStatus.version || "",
+        downloadedBytes: current?.downloadedBytes ?? 0,
+        totalBytes: current?.totalBytes ?? null,
+      }));
+    } catch (e) {
+      setInstallingUpdate(false);
+      setUpdateProgress(null);
+      setUpdateError(e instanceof Error ? e.message : String(e));
+    }
+  }, [installingUpdate, releaseStatus.version]);
+  const formatUpdateProgress = (progress: UpdateProgress) => {
+    if (progress.phase === "verifying") return t("updateVerifying");
+    if (progress.phase === "installing") return t("updateInstalling", { version: progress.version || releaseStatus.version || "" });
+    if (progress.totalBytes && progress.totalBytes > 0) {
+      const percent = Math.min(100, Math.round((progress.downloadedBytes / progress.totalBytes) * 100));
+      return t("updateDownloading", { version: progress.version || releaseStatus.version || "", percent });
+    }
+    return t("updateDownloadingSize", {
+      version: progress.version || releaseStatus.version || "",
+      mb: (progress.downloadedBytes / (1024 * 1024)).toFixed(1),
+    });
+  };
   const autoCheck = Boolean(store.preferences.autoCheckUpdates);
   useEffect(() => {
     if (!autoCheck) return;
@@ -487,16 +567,51 @@ export default function App() {
                     .toLowerCase()
                     .includes(search.toLowerCase()),
               );
+              const isCollapsed = Boolean(collapsedCollections[group]) && !search.trim();
+              const isRenaming = renamingCollection?.original === group;
               return (
                 requests.length > 0 && (
                   <div className="collection" key={group}>
-                    <div className="collection-title">
-                      <ChevronDown size={13} />
-                      <FolderClosed size={15} />
-                      <span>{group}</span>
-                      <small>{requests.length}</small>
-                    </div>
-                    {requests.map((r) => (
+                    {isRenaming ? (
+                      <div className="collection-title collection-rename-row">
+                        {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                        <FolderClosed size={15} />
+                        <input
+                          ref={collectionRenameInput}
+                          className="collection-rename-input"
+                          aria-label={t("collectionName")}
+                          maxLength={64}
+                          value={renamingCollection.draft}
+                          onChange={(event) =>
+                            setRenamingCollection({ original: group, draft: event.target.value })
+                          }
+                          onBlur={commitCollectionRename}
+                          onKeyDown={(event) => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              commitCollectionRename();
+                            } else if (event.key === "Escape") {
+                              event.preventDefault();
+                              setRenamingCollection(null);
+                            }
+                          }}
+                        />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="collection-title"
+                        aria-expanded={!isCollapsed}
+                        onClick={() => toggleCollection(group)}
+                        onContextMenu={(event) => openContext(event, undefined, group)}
+                      >
+                        {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+                        <FolderClosed size={15} />
+                        <span>{group}</span>
+                        <small>{requests.length}</small>
+                      </button>
+                    )}
+                    {!isCollapsed && requests.map((r) => (
                       <button
                         key={r.id}
                         className={`request-item ${r.id === store.activeId ? "selected" : ""}`}
@@ -1241,11 +1356,61 @@ export default function App() {
                 <section className="settings-updates">
                   <h3>{t("updates")} <small>v{appVersion}</small></h3>
                   <label><input type="checkbox" checked={autoCheck} onChange={(event) => store.configure({ autoCheckUpdates: event.target.checked })} />{t("autoCheckUpdates")}</label>
-                  <button type="button" className="text-button action-button" disabled={releaseStatus.status === "checking"} onClick={() => void checkForUpdates()}>
-                    <RefreshCw size={15} />{t(releaseStatus.status === "checking" ? "checkingUpdate" : "checkUpdates")}
-                  </button>
-                  {releaseStatus.status !== "idle" && releaseStatus.status !== "checking" && <p role="status">{t(releaseStatus.status === "failed" ? "updatesFailed" : releaseStatus.status === "available" ? "updateAvailable" : "updatesCurrent", { version: releaseStatus.version })}</p>}
-                  {releaseStatus.status === "available" && <button type="button" className="text-button action-button" onClick={() => openPage("releases")}><Download size={15} />{t("viewRelease")}</button>}
+                  <div className="update-actions">
+                    <button type="button" className="text-button action-button" disabled={releaseStatus.status === "checking" || installingUpdate} onClick={() => void checkForUpdates()}>
+                      <RefreshCw size={15} className={releaseStatus.status === "checking" ? "spin" : undefined} />
+                      {t(releaseStatus.status === "checking" ? "checkingUpdate" : "checkUpdates")}
+                    </button>
+                    {releaseStatus.status === "available" && updaterCaps.canSelfUpdate && (
+                      <button type="button" className="text-button action-button action-primary" disabled={installingUpdate} onClick={() => void startSelfUpdate()}>
+                        {installingUpdate ? <LoaderCircle size={15} className="spin" /> : <Download size={15} />}
+                        {t("updateNow")}
+                      </button>
+                    )}
+                    {releaseStatus.status === "available" && (
+                      <button type="button" className="text-button action-button" disabled={installingUpdate} onClick={() => openPage("releases")}>
+                        <ExternalLink size={15} />
+                        {t("viewRelease")}
+                      </button>
+                    )}
+                  </div>
+                  {releaseStatus.status !== "idle" && releaseStatus.status !== "checking" && (
+                    <p role="status">
+                      {t(
+                        releaseStatus.status === "failed"
+                          ? "updatesFailed"
+                          : releaseStatus.status === "available"
+                            ? "updateAvailable"
+                            : "updatesCurrent",
+                        { version: releaseStatus.version },
+                      )}
+                    </p>
+                  )}
+                  {releaseStatus.status === "available" && updaterCaps.distribution === "msix" && (
+                    <p className="muted small">{t("updateStoreManaged")}</p>
+                  )}
+                  {updateProgress && (
+                    <div className="update-progress" role="status" aria-live="polite">
+                      <span>{formatUpdateProgress(updateProgress)}</span>
+                      <div className="update-progress-track">
+                        <div
+                          className={`update-progress-bar ${!updateProgress.totalBytes && updateProgress.phase === "downloading" ? "indeterminate" : ""}`}
+                          style={
+                            updateProgress.phase !== "downloading"
+                              ? { width: "100%" }
+                              : updateProgress.totalBytes
+                                ? { width: `${Math.min(100, Math.round((updateProgress.downloadedBytes / updateProgress.totalBytes) * 100))}%` }
+                                : undefined
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {updateError && (
+                    <p role="alert" className="error-banner profile-error">
+                      {t("updateInstallFailed", { reason: updateError })}
+                    </p>
+                  )}
                 </section>
                 <footer className="about-rivet">
                   <span>&copy; {new Date().getFullYear()} {t("developedBy")} Roberto Gallardo</span>
@@ -1333,24 +1498,48 @@ export default function App() {
               event.preventDefault();
             }
           }}>
-          <button className="text-button" onClick={() => {
-            const request = context.request;
-            setContext(null);
-            if (request) {
-              store.open(request.id);
-              if (sidebarOpen) closeSidebar();
-              requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".request-name")?.select());
-            } else { setWorkspaceDraft(store.workspaceName || t("workspace")); setModal("workspaceName"); }
-          }}><Code2 size={15} />{t(context.request ? "editRequest" : "renameWorkspace")}</button>
-          <button className="text-button" onClick={() => {
-            const request = context.request;
-            setContext(null);
-            if (!request) { store.add(); return; }
-            const copy = { ...structuredClone(request), id: crypto.randomUUID(), name: `${request.name} (${t("copy")})` };
-            store.importRequests([copy]);
-            store.open(copy.id);
-            if (sidebarOpen) closeSidebar(true);
-          }}>{context.request ? <Copy size={15} /> : <Plus size={15} />}{t(context.request ? "duplicateRequest" : "newRequest")}</button>
+          {context.collection ? (
+            <>
+              <button className="text-button" onClick={() => {
+                const target = context.collection!;
+                setContext(null);
+                setRenamingCollection({ original: target, draft: target });
+              }}><Code2 size={15} />{t("renameCollection")}</button>
+              <button className="text-button" onClick={() => {
+                const target = context.collection!;
+                setContext(null);
+                setCollapsedCollections((prev) => ({ ...prev, [target]: false }));
+                store.addInCollection(target);
+                if (sidebarOpen) closeSidebar(true);
+              }}><Plus size={15} />{t("newRequestInCollection")}</button>
+              <button className="text-button" onClick={() => {
+                const target = context.collection!;
+                setContext(null);
+                toggleCollection(target);
+              }}>{collapsedCollections[context.collection] ? <ChevronDown size={15} /> : <ChevronRight size={15} />}{t(collapsedCollections[context.collection] ? "expandCollection" : "collapseCollection")}</button>
+            </>
+          ) : (
+            <>
+              <button className="text-button" onClick={() => {
+                const request = context.request;
+                setContext(null);
+                if (request) {
+                  store.open(request.id);
+                  if (sidebarOpen) closeSidebar();
+                  requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".request-name")?.select());
+                } else { setWorkspaceDraft(store.workspaceName || t("workspace")); setModal("workspaceName"); }
+              }}><Code2 size={15} />{t(context.request ? "editRequest" : "renameWorkspace")}</button>
+              <button className="text-button" onClick={() => {
+                const request = context.request;
+                setContext(null);
+                if (!request) { store.add(); return; }
+                const copy = { ...structuredClone(request), id: crypto.randomUUID(), name: `${request.name} (${t("copy")})` };
+                store.importRequests([copy]);
+                store.open(copy.id);
+                if (sidebarOpen) closeSidebar(true);
+              }}>{context.request ? <Copy size={15} /> : <Plus size={15} />}{t(context.request ? "duplicateRequest" : "newRequest")}</button>
+            </>
+          )}
         </div>
       </div>}
       {notice && (
@@ -1361,9 +1550,20 @@ export default function App() {
       )}
       {!modal && releaseStatus.status === "available" && dismissedUpdate !== releaseStatus.version && (
         <div className="toast update-toast">
-          <div role="status"><Download size={16} />{t("updateAvailable", { version: releaseStatus.version })}</div>
-          <button type="button" className="text-button" onClick={() => openPage("releases")}>{t("viewRelease")}</button>
-          <button type="button" className="icon-button" aria-label={t("close")} onClick={() => setDismissedUpdate(releaseStatus.version)}><X size={14} /></button>
+          <div role="status">
+            {installingUpdate ? <LoaderCircle size={16} className="spin" /> : <Download size={16} />}
+            {updateProgress
+              ? formatUpdateProgress(updateProgress)
+              : t("updateAvailable", { version: releaseStatus.version })}
+          </div>
+          {updaterCaps.canSelfUpdate ? (
+            <button type="button" className="text-button action-button action-primary" disabled={installingUpdate} onClick={() => void startSelfUpdate()}>
+              {t("updateNow")}
+            </button>
+          ) : (
+            <button type="button" className="text-button" onClick={() => openPage("releases")}>{t("viewRelease")}</button>
+          )}
+          <button type="button" className="icon-button" aria-label={t("close")} disabled={installingUpdate} onClick={() => setDismissedUpdate(releaseStatus.version)}><X size={14} /></button>
         </div>
       )}
     </div>

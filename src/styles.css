@@ -295,18 +295,43 @@ kbd {
   display: flex;
   align-items: center;
   gap: 7px;
+  width: 100%;
+  text-align: left;
   font-size: 0.846154rem;
-  margin: 6px 0 10px;
+  margin: 4px 0 6px;
+  padding: 6px 6px;
+  border-radius: 6px;
   color: var(--muted);
+}
+button.collection-title:hover {
+  background: var(--panel-hover);
+  color: var(--text);
 }
 .collection-title span {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--text);
 }
 .collection-title small {
   font-size: 0.692308rem;
-  padding-right: 8px;
+  padding-right: 4px;
   color: var(--subtle);
+}
+.collection-rename-row {
+  background: var(--panel-hover);
+}
+.collection-rename-input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--input);
+  color: var(--text);
+  font-size: 0.846154rem;
 }
 .request-item {
   display: flex;
@@ -2488,6 +2513,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .settings-updates h3, .settings-updates p { margin: 0; }
 .settings-updates small { color: var(--muted); font-weight: normal; }
 .settings-updates label, .preferences-footer > span { display: flex; gap: 0.45rem; align-items: center; }
+.update-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; }
+.update-progress { display: grid; gap: 0.45rem; width: 100%; font-size: 0.82rem; color: var(--muted); }
+.update-progress-track { height: 5px; width: 100%; border-radius: 999px; background: var(--panel-hover); overflow: hidden; }
+.update-progress-bar { height: 100%; background: var(--accent); border-radius: inherit; transition: width 0.16s ease-out; }
+.update-progress-bar.indeterminate { width: 40%; animation: update-indeterminate 1.2s ease-in-out infinite alternate; }
+@keyframes update-indeterminate { from { transform: translateX(0); } to { transform: translateX(150%); } }
 .preferences-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.55rem; padding-top: 0.65rem; }
 .update-toast { bottom: 4.8rem; flex-wrap: wrap; }
 

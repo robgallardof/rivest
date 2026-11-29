@@ -64,6 +64,8 @@ type State = {
   importEnvironments: (environments: Environment[]) => void;
   update: (id: string, patch: Partial<Request>) => void;
   add: () => void;
+  addInCollection: (collection: string) => void;
+  renameCollection: (from: string, to: string) => void;
   open: (id: string) => void;
   close: (id: string) => void;
   remove: (id: string) => void;
@@ -191,6 +193,26 @@ export const useStore = create<State>()(
             requests: [...s.requests, r],
             activeId: r.id,
             openIds: [...s.openIds, r.id],
+          };
+        }),
+      addInCollection: (collection) =>
+        set((s) => {
+          const base = newRequest();
+          const r = collection.trim() ? { ...base, collection: collection.trim() } : base;
+          return {
+            requests: [...s.requests, r],
+            activeId: r.id,
+            openIds: [...s.openIds, r.id],
+          };
+        }),
+      renameCollection: (from, to) =>
+        set((s) => {
+          const nextName = to.trim();
+          if (!nextName || nextName === from) return s;
+          return {
+            requests: s.requests.map((r) =>
+              r.collection === from ? { ...r, collection: nextName } : r,
+            ),
           };
         }),
       open: (id) =>

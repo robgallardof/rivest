@@ -2,14 +2,24 @@ mod application;
 mod domain;
 mod infrastructure;
 
-use domain::{HttpRequest, HttpResponse};
-use infrastructure::ReqwestTransport;
-use std::{collections::HashMap, sync::Mutex};
-use tauri::State;
+use domain::{HttpRequest, HttpResponse, UpdaterCapabilities};
+use infrastructure::{GitHubUpdater, ReqwestTransport};
+use std::{
+    collections::HashMap,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::Duration,
+};
+use tauri::{Emitter, State};
 use tokio::sync::oneshot;
 
 #[derive(Default)]
 struct Requests(Mutex<HashMap<String, oneshot::Sender<()>>>);
+
+#[derive(Default)]
+struct Updating(AtomicBool);
 
 #[tauri::command]
 async fn send_request(
@@ -45,6 +55,41 @@ fn cancel_request(id: String, requests: State<'_, Requests>) -> Result<(), Strin
         let _ = sender.send(());
     }
     Ok(())
+}
+
+#[tauri::command]
+fn updater_capabilities(updater: State<'_, GitHubUpdater>) -> UpdaterCapabilities {
+    domain::AppUpdater::capabilities(updater.inner())
+}
+
+#[tauri::command]
+async fn install_update(
+    app: tauri::AppHandle,
+    updater: State<'_, GitHubUpdater>,
+    updating: State<'_, Updating>,
+) -> Result<String, String> {
+    if updating.0.swap(true, Ordering::SeqCst) {
+        return Err("An update is already in progress.".into());
+    }
+    let app_for_progress = app.clone();
+    let result = application::install_update(
+        updater.inner(),
+        env!("CARGO_PKG_VERSION"),
+        &move |progress| {
+            let _ = app_for_progress.emit("rivest-update-progress", progress);
+        },
+    )
+    .await;
+    if result.is_err() {
+        updating.0.store(false, Ordering::SeqCst);
+        return result;
+    }
+    let app_for_exit = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        app_for_exit.exit(0);
+    });
+    result
 }
 
 #[derive(serde::Deserialize)]
@@ -84,11 +129,15 @@ pub fn run() {
         .build()
         .expect("HTTP client initialization failed");
     tauri::Builder::default()
-        .manage(ReqwestTransport(client))
+        .manage(ReqwestTransport(client.clone()))
+        .manage(GitHubUpdater(client))
         .manage(Requests::default())
+        .manage(Updating::default())
         .invoke_handler(tauri::generate_handler![
             send_request,
             cancel_request,
+            updater_capabilities,
+            install_update,
             open_public_page
         ])
         .run(tauri::generate_context!())

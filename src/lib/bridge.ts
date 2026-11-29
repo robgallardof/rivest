@@ -8,6 +8,12 @@ declare global {
           args?: Record<string, unknown>,
         ) => Promise<T>;
       };
+      event?: {
+        listen: <T>(
+          event: string,
+          handler: (event: { payload: T }) => void,
+        ) => Promise<() => void>;
+      };
     };
   }
 }
@@ -19,4 +25,13 @@ export function invoke<T>(
   if (!window.__TAURI__)
     return Promise.reject(new Error("Native engine unavailable"));
   return window.__TAURI__.core.invoke<T>(command, args);
+}
+export function listen<T>(
+  event: string,
+  handler: (payload: T) => void,
+): Promise<() => void> {
+  if (!window.__TAURI__?.event?.listen) {
+    return Promise.resolve(() => {});
+  }
+  return window.__TAURI__.event.listen<T>(event, (e) => handler(e.payload));
 }

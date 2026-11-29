@@ -1,5 +1,5 @@
 import manifest from "../../package.json";
-import { invoke, isTauri } from "./bridge";
+import { invoke, isTauri, listen } from "./bridge";
 import { executeRequest } from "./transport";
 
 export const appVersion = manifest.version;
@@ -7,10 +7,42 @@ const repo = "https://github.com/robgallardof/rivest";
 const externalPages = { releases: `${repo}/releases/latest`, issues: `${repo}/issues`, website: "https://robertogallardo.dev/" };
 type ExternalPage = keyof typeof externalPages;
 
+export type UpdaterCapabilities = {
+  canSelfUpdate: boolean;
+  distribution: "desktop" | "msix" | "unsupported" | "browser";
+};
+
+export type UpdateProgress = {
+  phase: "downloading" | "verifying" | "installing";
+  version: string;
+  downloadedBytes: number;
+  totalBytes?: number | null;
+};
+
 export function openExternalPage(page: ExternalPage) {
   if (isTauri()) return invoke<void>("open_public_page", { page });
   window.open(externalPages[page], "_blank", "noopener,noreferrer");
   return Promise.resolve();
+}
+
+export async function getUpdaterCapabilities(): Promise<UpdaterCapabilities> {
+  if (!isTauri()) return { canSelfUpdate: false, distribution: "browser" };
+  try {
+    return await invoke<UpdaterCapabilities>("updater_capabilities");
+  } catch {
+    return { canSelfUpdate: false, distribution: "unsupported" };
+  }
+}
+
+export async function installAppUpdate(
+  onProgress: (progress: UpdateProgress) => void,
+): Promise<string> {
+  const unlisten = await listen<UpdateProgress>("rivest-update-progress", onProgress);
+  try {
+    return await invoke<string>("install_update");
+  } finally {
+    unlisten();
+  }
 }
 
 function versionParts(value: string) {

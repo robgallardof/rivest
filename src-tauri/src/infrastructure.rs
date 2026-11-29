@@ -1,8 +1,15 @@
-use crate::domain::{HttpRequest, HttpResponse, HttpTransport};
+use crate::domain::{
+    is_msix_executable_path, is_trusted_github_download_url, AppUpdater, Distribution, HttpRequest,
+    HttpResponse, HttpTransport, UpdateManifest, UpdateProgress, UpdaterCapabilities,
+    LATEST_RELEASE_API_URL, MAX_UPDATE_BYTES,
+};
+use sha2::{Digest, Sha256};
 use std::{
     error::Error,
-    io::{Error as IoError, ErrorKind},
-    time::{Duration, Instant},
+    fs,
+    io::{Error as IoError, ErrorKind, Write},
+    path::{Path, PathBuf},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 fn custom_ca_client(pem: &str) -> Result<reqwest::Client, String> {
@@ -121,6 +128,315 @@ impl HttpTransport for ReqwestTransport {
     }
 }
 
+pub struct GitHubUpdater(pub reqwest::Client);
+
+fn bytes_to_hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        use std::fmt::Write as _;
+        let _ = write!(&mut out, "{byte:02x}");
+    }
+    out
+}
+
+fn encode_base64(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0];
+        let b1 = *chunk.get(1).unwrap_or(&0);
+        let b2 = *chunk.get(2).unwrap_or(&0);
+        out.push(TABLE[(b0 >> 2) as usize] as char);
+        out.push(TABLE[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(TABLE[(((b1 & 0x0f) << 2) | (b2 >> 6)) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(TABLE[(b2 & 0x3f) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn encode_powershell_utf16le(script: &str) -> String {
+    let bytes: Vec<u8> = script
+        .encode_utf16()
+        .flat_map(|unit| unit.to_le_bytes())
+        .collect();
+    encode_base64(&bytes)
+}
+
+fn ps_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
+fn build_windows_updater_script(
+    pid: u32,
+    installer_path: &Path,
+    staging_dir: &Path,
+    fallback_exe: &Path,
+) -> String {
+    let installer = ps_quote(&installer_path.to_string_lossy());
+    let dir = ps_quote(&staging_dir.to_string_lossy());
+    let fallback = ps_quote(&fallback_exe.to_string_lossy());
+    format!(
+        r#"$ErrorActionPreference = 'SilentlyContinue'
+try {{ Wait-Process -Id {pid} -Timeout 15 }} catch {{}}
+Start-Sleep -Milliseconds 300
+$p = Start-Process -FilePath {installer} -ArgumentList '/S','/UPDATE' -Wait -PassThru -WindowStyle Hidden
+$target = $null
+try {{
+  $loc = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Rivest' -Name 'InstallLocation').InstallLocation
+  if ($loc) {{
+    $candidate = Join-Path ($loc.Trim('"')) 'rivet.exe'
+    if (Test-Path -LiteralPath $candidate -PathType Leaf) {{ $target = $candidate }}
+  }}
+}} catch {{}}
+if (-not $target -and (Test-Path -LiteralPath {fallback} -PathType Leaf)) {{ $target = {fallback} }}
+if ($target) {{ Start-Process -FilePath $target }}
+Remove-Item -LiteralPath {dir} -Recurse -Force -ErrorAction SilentlyContinue
+"#
+    )
+}
+
+#[cfg(target_os = "windows")]
+fn spawn_windows_updater(installer_path: &Path, staging_dir: &Path) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+    let fallback_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("rivet.exe"));
+    let script = build_windows_updater_script(
+        std::process::id(),
+        installer_path,
+        staging_dir,
+        &fallback_exe,
+    );
+    let encoded = encode_powershell_utf16le(&script);
+    let system_root =
+        std::env::var_os("SystemRoot").ok_or("Windows system directory unavailable")?;
+    let powershell = PathBuf::from(system_root)
+        .join("System32")
+        .join("WindowsPowerShell")
+        .join("v1.0")
+        .join("powershell.exe");
+
+    std::process::Command::new(powershell)
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-EncodedCommand",
+            &encoded,
+        ])
+        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+        .spawn()
+        .map_err(|_| "Could not start the update installer process".to_string())?;
+    Ok(())
+}
+
+#[cfg(not(target_os = "windows"))]
+fn spawn_windows_updater(_installer_path: &Path, _staging_dir: &Path) -> Result<(), String> {
+    Err("In-app updates are only supported on Windows desktop builds".into())
+}
+
+impl AppUpdater for GitHubUpdater {
+    fn capabilities(&self) -> UpdaterCapabilities {
+        #[cfg(target_os = "windows")]
+        {
+            if let Ok(exe) = std::env::current_exe() {
+                if is_msix_executable_path(&exe) {
+                    return UpdaterCapabilities {
+                        can_self_update: false,
+                        distribution: Distribution::Msix,
+                    };
+                }
+            }
+            UpdaterCapabilities {
+                can_self_update: true,
+                distribution: Distribution::Desktop,
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            UpdaterCapabilities {
+                can_self_update: false,
+                distribution: Distribution::Unsupported,
+            }
+        }
+    }
+
+    async fn fetch_latest_release_json(&self, current_version: &str) -> Result<String, String> {
+        let response = tokio::time::timeout(
+            Duration::from_secs(15),
+            self.0
+                .get(LATEST_RELEASE_API_URL)
+                .header("Accept", "application/vnd.github+json")
+                .header("User-Agent", format!("Rivest/{current_version}"))
+                .send(),
+        )
+        .await
+        .map_err(|_| "Timed out while checking GitHub Releases".to_string())?
+        .map_err(safe_transport_message)?;
+
+        if !response.status().is_success() {
+            return Err("Could not fetch latest release metadata from GitHub".into());
+        }
+        response
+            .text()
+            .await
+            .map_err(|_| "Could not read GitHub release metadata".to_string())
+    }
+
+    async fn fetch_checksums(&self, url: &str, current_version: &str) -> Result<String, String> {
+        if !is_trusted_github_download_url(url) {
+            return Err("Checksum URL is outside trusted GitHub hosts".into());
+        }
+        let mut response = tokio::time::timeout(
+            Duration::from_secs(20),
+            self.0
+                .get(url)
+                .header("User-Agent", format!("Rivest/{current_version}"))
+                .send(),
+        )
+        .await
+        .map_err(|_| "Timed out while downloading SHA256SUMS.txt".to_string())?
+        .map_err(safe_transport_message)?;
+
+        if !response.status().is_success() {
+            return Err("Could not download release checksums".into());
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(safe_transport_message)? {
+            if bytes.len() + chunk.len() > 64 * 1024 {
+                return Err("SHA256SUMS.txt exceeds maximum expected size".into());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        String::from_utf8(bytes).map_err(|_| "SHA256SUMS.txt is not valid UTF-8".to_string())
+    }
+
+    async fn download_verify_and_launch(
+        &self,
+        manifest: &UpdateManifest,
+        expected_sha256: &str,
+        current_version: &str,
+        on_progress: &(dyn Fn(UpdateProgress) + Send + Sync),
+    ) -> Result<(), String> {
+        if !is_trusted_github_download_url(&manifest.installer_url) {
+            return Err("Installer URL is outside trusted GitHub hosts".into());
+        }
+
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_err(|_| "System clock error".to_string())?
+            .as_nanos();
+        let staging_dir =
+            std::env::temp_dir().join(format!("rivest-update-{}-{nonce}", std::process::id()));
+        fs::create_dir(&staging_dir)
+            .map_err(|_| "Could not create temporary update directory".to_string())?;
+        let installer_path = staging_dir.join(&manifest.asset_name);
+
+        let download_result = async {
+            let mut response = tokio::time::timeout(
+                Duration::from_secs(30),
+                self.0
+                    .get(&manifest.installer_url)
+                    .header("User-Agent", format!("Rivest/{current_version}"))
+                    .send(),
+            )
+            .await
+            .map_err(|_| "Timed out connecting to update download".to_string())?
+            .map_err(safe_transport_message)?;
+
+            if !response.status().is_success() {
+                return Err("Could not download the update installer".into());
+            }
+
+            let total_bytes = response.content_length().or(manifest.size);
+            if let Some(total) = total_bytes {
+                if total > MAX_UPDATE_BYTES {
+                    return Err("Update installer exceeds the maximum allowed size".into());
+                }
+            }
+
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&installer_path)
+                .map_err(|_| "Could not create update installer file".to_string())?;
+            let mut hasher = Sha256::new();
+            let mut downloaded: u64 = 0;
+            let mut last_emitted: u64 = 0;
+
+            while let Some(chunk) = tokio::time::timeout(
+                Duration::from_secs(60),
+                response.chunk(),
+            )
+            .await
+            .map_err(|_| "Update download stalled".to_string())?
+            .map_err(safe_transport_message)?
+            {
+                downloaded = downloaded.saturating_add(chunk.len() as u64);
+                if downloaded > MAX_UPDATE_BYTES {
+                    return Err("Update installer exceeds the maximum allowed size".into());
+                }
+                file.write_all(&chunk)
+                    .map_err(|_| "Could not write downloaded update data".to_string())?;
+                hasher.update(&chunk);
+                if downloaded - last_emitted >= 64 * 1024 || total_bytes == Some(downloaded) {
+                    last_emitted = downloaded;
+                    on_progress(UpdateProgress {
+                        phase: "downloading".into(),
+                        version: manifest.version.clone(),
+                        downloaded_bytes: downloaded,
+                        total_bytes,
+                    });
+                }
+            }
+            file.flush()
+                .map_err(|_| "Could not finalize downloaded update file".to_string())?;
+            drop(file);
+
+            on_progress(UpdateProgress {
+                phase: "verifying".into(),
+                version: manifest.version.clone(),
+                downloaded_bytes: downloaded,
+                total_bytes: total_bytes.or(Some(downloaded)),
+            });
+
+            let computed = bytes_to_hex(&hasher.finalize());
+            if computed != expected_sha256.to_ascii_lowercase() {
+                return Err(
+                    "Update integrity check failed (SHA-256 mismatch). Download was discarded."
+                        .into(),
+                );
+            }
+
+            on_progress(UpdateProgress {
+                phase: "installing".into(),
+                version: manifest.version.clone(),
+                downloaded_bytes: downloaded,
+                total_bytes: total_bytes.or(Some(downloaded)),
+            });
+
+            spawn_windows_updater(&installer_path, &staging_dir)
+        }
+        .await;
+
+        if download_result.is_err() {
+            let _ = fs::remove_dir_all(&staging_dir);
+        }
+        download_result
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,6 +450,21 @@ mod tests {
             custom_ca_client("not a certificate").unwrap_err(),
             "Custom CA PEM does not contain a complete certificate"
         );
+    }
+
+    #[test]
+    fn encodes_base64_and_quotes_powershell_paths() {
+        assert_eq!(encode_base64(b"Rivest"), "Uml2ZXN0");
+        assert_eq!(encode_base64(b"hi"), "aGk=");
+        let script = build_windows_updater_script(
+            42,
+            Path::new(r"C:\Temp\O'Brien\Rivest_1.2.0_x64-setup.exe"),
+            Path::new(r"C:\Temp\O'Brien"),
+            Path::new(r"C:\Program Files\Rivest\rivet.exe"),
+        );
+        assert!(script.contains("'C:\\Temp\\O''Brien\\Rivest_1.2.0_x64-setup.exe'"));
+        assert!(script.contains("'/S','/UPDATE'"));
+        assert!(script.contains("Wait-Process -Id 42"));
     }
     #[tokio::test]
     #[ignore = "Requires loopback networking; run explicitly outside the restricted sandbox"]
