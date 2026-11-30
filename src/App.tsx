@@ -169,13 +169,14 @@ export default function App() {
     setContext({ request, collection, x: event.clientX || bounds.left,
       y: Math.min(event.clientY || bounds.bottom, window.innerHeight - 148) });
   }
-  const [releaseStatus, setUpdate] = useState<{ status: "idle" | "checking" | "current" | "failed" | "available"; version?: string }>({ status: "idle" });
+  const [releaseStatus, setUpdate] = useState<{ status: "idle" | "checking" | "current" | "failed" | "available"; version?: string; reason?: string }>({ status: "idle" });
   const [dismissedUpdate, setDismissedUpdate] = useState<string>();
   const [updaterCaps, setUpdaterCaps] = useState<UpdaterCapabilities>({ canSelfUpdate: false, distribution: "browser" });
   const [updateProgress, setUpdateProgress] = useState<UpdateProgress | null>(null);
   const [installingUpdate, setInstallingUpdate] = useState(false);
   const [updateError, setUpdateError] = useState("");
   const checking = useRef<AbortController | null>(null);
+  const updatesSection = useRef<HTMLElement | null>(null);
   useEffect(() => {
     void getUpdaterCapabilities().then(setUpdaterCaps);
   }, []);
@@ -188,9 +189,16 @@ export default function App() {
     try {
       const version = await checkRelease(controller.signal);
       setUpdate(version ? { status: "available", version } : { status: "current" });
-    } catch { setUpdate({ status: "failed" }); }
+    } catch (e) {
+      const reason = e instanceof TransportError
+        ? t(e.messageKey)
+        : e instanceof Error
+          ? e.message
+          : String(e);
+      setUpdate({ status: "failed", reason });
+    }
     finally { checking.current = null; }
-  }, []);
+  }, [t]);
   const startSelfUpdate = useCallback(async () => {
     if (installingUpdate) return;
     setInstallingUpdate(true);
@@ -254,6 +262,12 @@ export default function App() {
     if (onboarding) store.dismissProfilePrompt();
     setModal(null);
   };
+  useEffect(() => {
+    if (modal !== "settings" || releaseStatus.status === "idle") return;
+    requestAnimationFrame(() => {
+      updatesSection.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  }, [modal, releaseStatus.status, updateProgress?.phase, updateError]);
   const openPage = (page: Parameters<typeof openExternalPage>[0]) => void openExternalPage(page).catch(() => setNotice(t("linkFailed")));
   const [copied, setCopied] = useState(false);
   const tabStrip = useRef<HTMLDivElement>(null);
@@ -1427,7 +1441,7 @@ export default function App() {
             ) : modal === "settings" ? (
               <>
                 <Preferences />
-                <section className="settings-updates">
+                <section className="settings-updates" ref={updatesSection}>
                   <h3>{t("updates")} <small>v{appVersion}</small></h3>
                   <label><input type="checkbox" checked={autoCheck} onChange={(event) => store.configure({ autoCheckUpdates: event.target.checked })} />{t("autoCheckUpdates")}</label>
                   <div className="update-actions">
@@ -1449,16 +1463,33 @@ export default function App() {
                     )}
                   </div>
                   {releaseStatus.status !== "idle" && releaseStatus.status !== "checking" && (
-                    <p role="status">
-                      {t(
-                        releaseStatus.status === "failed"
-                          ? "updatesFailed"
-                          : releaseStatus.status === "available"
-                            ? "updateAvailable"
-                            : "updatesCurrent",
-                        { version: releaseStatus.version },
+                    <div
+                      role="status"
+                      className={`update-status-banner ${releaseStatus.status}`}
+                    >
+                      {releaseStatus.status === "failed" ? (
+                        <AlertTriangle size={15} aria-hidden="true" />
+                      ) : releaseStatus.status === "available" ? (
+                        <Download size={15} aria-hidden="true" />
+                      ) : (
+                        <CheckCircle2 size={15} aria-hidden="true" />
                       )}
-                    </p>
+                      <div>
+                        <span>
+                          {t(
+                            releaseStatus.status === "failed"
+                              ? "updatesFailed"
+                              : releaseStatus.status === "available"
+                                ? "updateAvailable"
+                                : "updatesCurrent",
+                            { version: releaseStatus.version },
+                          )}
+                        </span>
+                        {releaseStatus.status === "failed" && releaseStatus.reason && (
+                          <small className="update-status-detail">{releaseStatus.reason}</small>
+                        )}
+                      </div>
+                    </div>
                   )}
                   {releaseStatus.status === "available" && updaterCaps.distribution === "msix" && (
                     <p className="muted small">{t("updateStoreManaged")}</p>

@@ -60,11 +60,22 @@ export function newerStableVersion(tag: string, installed = appVersion) {
 
 export async function checkRelease(signal: AbortSignal) {
   const response = await executeRequest({
-    method: "GET", url: "https://api.github.com/repos/robgallardof/rivest/releases/latest", body: "",
-    headers: [["Accept", "application/vnd.github+json"], ["User-Agent", `Rivest/${appVersion}`]], timeoutMs: 10000,
+    method: "GET",
+    url: "https://api.github.com/repos/robgallardof/rivest/releases/latest",
+    body: "",
+    headers: [
+      ["Accept", "application/vnd.github+json"],
+      ["Cache-Control", "no-cache"],
+      ["User-Agent", `Rivest/${appVersion}`],
+    ],
+    timeoutMs: 10000,
   }, signal);
-  if (response.status === 404) return null;
-  if (response.status !== 200) throw new Error("Release check failed");
+  if (response.status === 403 || response.status === 429) {
+    throw new Error(`GitHub API rate limit (HTTP ${response.status})`);
+  }
+  if (response.status !== 200) {
+    throw new Error(`HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ""}`);
+  }
   const release = JSON.parse(response.body);
   if (typeof release?.tag_name !== "string" || release.draft || release.prerelease) return null;
   return newerStableVersion(release.tag_name);

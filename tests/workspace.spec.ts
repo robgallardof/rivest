@@ -264,6 +264,15 @@ test("checks versions on demand and presents a user-controlled download action",
   await expect(dialog.getByRole("button", { name: "Abrir versión", exact: true })).toBeVisible();
   await expect(dialog.getByRole("status").filter({ hasText: "Rivest v99.0.1" })).toBeVisible();
   expect(checks).toBe(1);
+
+  await page.unroute("https://api.github.com/repos/robgallardof/rivest/releases/latest");
+  await page.route("https://api.github.com/repos/robgallardof/rivest/releases/latest", (route) =>
+    route.fulfill({ status: 404, body: "Not Found" }),
+  );
+  await dialog.getByRole("button", { name: "Buscar actualizaciones", exact: true }).click();
+  const failedStatus = dialog.getByRole("status").filter({ hasText: "No se pudo consultar GitHub Releases." });
+  await expect(failedStatus).toBeVisible();
+  await expect(failedStatus).toContainText("HTTP 404");
 });
 
 test("applies palette and font size to Monaco on an open response", async ({ page }) => {

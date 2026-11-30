@@ -2527,6 +2527,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .settings-updates small { color: var(--muted); font-weight: normal; }
 .settings-updates label, .preferences-footer > span { display: flex; gap: 0.45rem; align-items: center; }
 .update-actions { display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center; }
+.update-status-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.65rem 0.85rem;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--input);
+  font-size: 0.846154rem;
+}
+.update-status-banner > svg { flex-shrink: 0; margin-top: 2px; }
+.update-status-banner > div { display: grid; gap: 0.2rem; min-width: 0; }
+.update-status-banner.available {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: var(--selected);
+}
+.update-status-banner.available > svg,
+.update-status-banner.current > svg { color: var(--accent); }
+.update-status-banner.failed {
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+  background: color-mix(in srgb, var(--danger) 10%, var(--panel));
+  color: var(--danger);
+}
+.update-status-detail { color: inherit; opacity: 0.85; overflow-wrap: anywhere; }
 .update-progress { display: grid; gap: 0.45rem; width: 100%; font-size: 0.82rem; color: var(--muted); }
 .update-progress-track { height: 5px; width: 100%; border-radius: 999px; background: var(--panel-hover); overflow: hidden; }
 .update-progress-bar { height: 100%; background: var(--accent); border-radius: inherit; transition: width 0.16s ease-out; }

@@ -296,6 +296,7 @@ impl AppUpdater for GitHubUpdater {
             self.0
                 .get(LATEST_RELEASE_API_URL)
                 .header("Accept", "application/vnd.github+json")
+                .header("Cache-Control", "no-cache")
                 .header("User-Agent", format!("Rivest/{current_version}"))
                 .send(),
         )
