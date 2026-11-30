@@ -210,11 +210,19 @@ Remove-Item -LiteralPath {dir} -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 #[cfg(target_os = "windows")]
+const UPDATER_CREATION_FLAGS: u32 = {
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+    // Never combine CREATE_NO_WINDOW with DETACHED_PROCESS: they are mutually exclusive
+    // on Windows and cause powershell.exe -EncodedCommand to exit without running.
+    CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+};
+
+#[cfg(target_os = "windows")]
 fn spawn_windows_updater(installer_path: &Path, staging_dir: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     use std::path::PathBuf;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    const DETACHED_PROCESS: u32 = 0x0000_0008;
+    use std::process::Stdio;
 
     let fallback_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("rivet.exe"));
     let script = build_windows_updater_script(
@@ -242,7 +250,10 @@ fn spawn_windows_updater(installer_path: &Path, staging_dir: &Path) -> Result<()
             "-EncodedCommand",
             &encoded,
         ])
-        .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(UPDATER_CREATION_FLAGS)
         .spawn()
         .map_err(|_| "Could not start the update installer process".to_string())?;
     Ok(())
@@ -469,6 +480,51 @@ mod tests {
         assert!(script.contains("'C:\\Temp\\O''Brien\\Rivest_1.2.0_x64-setup.exe'"));
         assert!(script.contains("'/S','/UPDATE'"));
         assert!(script.contains("Wait-Process -Id 42"));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn updater_creation_flags_actually_execute_powershell_encoded_command() {
+        use std::os::windows::process::CommandExt;
+        use std::process::Stdio;
+        let nonce = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let marker = std::env::temp_dir().join(format!(
+            "rivest-updater-test-{}-{nonce}.txt",
+            std::process::id()
+        ));
+        let script = format!(
+            "Set-Content -LiteralPath {} -Value 'ok'",
+            ps_quote(&marker.to_string_lossy())
+        );
+        let encoded = encode_powershell_utf16le(&script);
+        let powershell = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap())
+            .join("System32")
+            .join("WindowsPowerShell")
+            .join("v1.0")
+            .join("powershell.exe");
+        let status = std::process::Command::new(powershell)
+            .args([
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-EncodedCommand",
+                &encoded,
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(UPDATER_CREATION_FLAGS)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let content = fs::read_to_string(&marker).unwrap_or_default();
+        let _ = fs::remove_file(&marker);
+        assert_eq!(content.trim(), "ok");
     }
     #[tokio::test]
     #[ignore = "Requires loopback networking; run explicitly outside the restricted sandbox"]
