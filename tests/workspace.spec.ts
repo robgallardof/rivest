@@ -70,9 +70,20 @@ test("persists the selected cursor and keeps the save status aligned", async ({ 
   await page.reload();
   await expect(page.locator("html")).toHaveCSS("--rivet-cursor-default", /oxy-cherry\/left_ptr\.cur/);
 });
-async function openWorkspace(page: Page) {
+async function openCleanWorkspace(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Continuar sin perfil", exact: true }).click();
+}
+async function openWorkspace(
+  page: Page,
+  options: { name?: string; url?: string } = {},
+) {
+  await openCleanWorkspace(page);
+  await page.getByRole("button", { name: "Nueva petición", exact: true }).last().click();
+  await page.getByLabel("Nombre de la petición").fill(options.name ?? "Get a post");
+  await page
+    .getByLabel("URL", { exact: true })
+    .fill(options.url ?? "https://jsonplaceholder.typicode.com/posts/1");
 }
 test("theme toggle keeps the workspace usable with an editor open", async ({ page }) => {
   const errors: string[] = [];
@@ -356,13 +367,61 @@ test("resizes the sidebar with a pointer and keyboard and saves the width", asyn
   await expect(page.locator("#request-sidebar")).toHaveCSS("width", "344px");
 });
 
-test("remembers environment appearance and exposes context commands", async ({ page }) => {
+test("starts completely clean without preset demo requests or environments", async ({ page }) => {
+  await openCleanWorkspace(page);
+  await expect(page.getByRole("button", { name: "Sin entorno", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Demo", exact: true })).toHaveCount(0);
+  await expect(page.locator(".request-item")).toHaveCount(0);
+  await expect(page.getByText("Getting started")).toHaveCount(0);
+  await expect(page.getByText("Aún no hay peticiones. Crea una para empezar.")).toBeVisible();
+  await expect(page.locator(".workspace-empty-state").getByRole("button", { name: "Nueva petición", exact: true })).toBeVisible();
+  await expect(page.locator(".workspace-empty-state").getByRole("button", { name: "Importar", exact: true })).toBeVisible();
+});
+
+test("clears the previous JSON response when a subsequent request fails", async ({ page }) => {
+  let shouldFail = false;
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) => {
+    if (shouldFail) return route.abort("failed");
+    return route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ stale: "previous-json-payload" }),
+    });
+  });
   await openWorkspace(page);
-  await page.getByRole("button", { name: "Demo", exact: true }).click();
+  const send = page.getByRole("button", { name: "Enviar", exact: true });
+  await send.click();
+  await expect(page.getByText("200 OK")).toBeVisible();
+  await expect(page.getByText("previous-json-payload", { exact: false })).toBeVisible();
+
+  shouldFail = true;
+  await send.click();
+  await expect(page.locator('.response-error-state[role="alert"]')).toBeVisible();
+  await expect(page.getByText("200 OK")).toHaveCount(0);
+  await expect(page.getByText("previous-json-payload", { exact: false })).toHaveCount(0);
+  await expect(page.locator(".response-content")).toHaveCount(0);
+});
+
+test("remembers environment appearance, uses icon buttons and Save, and exposes context commands", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Sin entorno", exact: true }).click();
   const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("combobox", { name: "Icono", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Nuevo entorno", exact: true }).first().click();
+  await dialog.getByLabel("Nombre del entorno").fill("Temporal");
+  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sin entorno", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sin entorno", exact: true }).click();
+  await dialog.getByRole("button", { name: "Nuevo entorno", exact: true }).last().click();
+  await dialog.getByLabel("Nombre del entorno").fill("QA");
   await dialog.locator('input[type="color"]').fill("#a145b2");
-  await dialog.getByRole("combobox", { name: "Icono", exact: true }).selectOption("flask");
-  await page.keyboard.press("Escape");
+  const flaskButton = dialog.getByRole("button", { name: "Pruebas", exact: true });
+  await expect(flaskButton.locator("svg")).toHaveCount(1);
+  await flaskButton.click();
+  await expect(flaskButton).toHaveAttribute("aria-pressed", "true");
+  await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await page.reload();
   const icon = page.locator(".environment-button svg.environment-icon");
   await expect(icon).toHaveAttribute("stroke", "#a145b2");
@@ -394,7 +453,7 @@ test("highlights XML in the formatted response body", async ({ page }) => {
 
 test("reports syntax errors in a JSON request body", async ({ page }) => {
   await openWorkspace(page);
-  await page.getByRole("button", { name: /Create a post/ }).click();
+  await page.getByLabel("HTTP method").selectOption("POST");
   await page.getByRole("button", { name: "Cuerpo", exact: true }).click();
   const editor = page.locator(".body-editor .monaco-editor");
   await editor.locator(".view-line").first().click();
@@ -481,7 +540,7 @@ test("persists custom and unlimited request timeouts", async ({ page }) => {
 
 test("keeps a keyboard path through the workspace at 320 px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
-  await openWorkspace(page);
+  await openCleanWorkspace(page);
   await page.keyboard.press("Tab");
   await expect(page.getByRole("link", { name: "Ir al espacio de peticiones" })).toBeFocused();
   await page.keyboard.press("Enter");
@@ -550,30 +609,33 @@ test("manages environments and never persists local overrides", async ({
   page,
 }) => {
   await openWorkspace(page);
-  await page.getByRole("button", { name: "Demo", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Nuevo entorno", exact: true })
-    .click();
-  await page.getByLabel("Nombre del entorno").fill("QA");
-  await page.getByRole("button", { name: "Locales", exact: true }).click();
-  await page.getByRole("button", { name: "Agregar fila", exact: true }).click();
+  await page.getByRole("button", { name: "Sin entorno", exact: true }).click();
   const dialog = page.getByRole("dialog");
+  await dialog
+    .getByRole("button", { name: "Nuevo entorno", exact: true })
+    .first()
+    .click();
+  await dialog.getByLabel("Nombre del entorno").fill("QA");
+  await dialog.getByRole("button", { name: "Locales", exact: true }).click();
+  await dialog.getByRole("button", { name: "Agregar fila", exact: true }).click();
   await dialog.getByLabel("Clave", { exact: true }).fill("base_url");
   await dialog
     .getByLabel("Valor", { exact: true })
     .fill("http://localhost:9000");
-  await page.getByRole("button", { name: "Resueltas", exact: true }).click();
+  await dialog.getByRole("button", { name: "Resueltas", exact: true }).click();
   await expect(
-    page.getByText("http://localhost:9000", { exact: true }),
+    dialog.getByText("http://localhost:9000", { exact: true }),
   ).toBeVisible();
+  await dialog.getByRole("button", { name: "Guardar", exact: true }).click();
+  await expect(dialog).toBeHidden();
   await page.reload();
   await expect(
     page.getByRole("button", { name: "QA", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "QA", exact: true }).click();
-  await page.getByRole("button", { name: "Locales", exact: true }).click();
+  await dialog.getByRole("button", { name: "Locales", exact: true }).click();
   await expect(
-    page.getByRole("dialog").getByLabel("Clave", { exact: true }),
+    dialog.getByLabel("Clave", { exact: true }),
   ).toHaveCount(0);
 });
 
@@ -640,7 +702,7 @@ test("keeps navigation accessible on mobile and captures both themes", async ({
     .last()
     .click();
   await expect(
-    page.getByRole("button", { name: /Browse users/ }).first(),
+    page.getByRole("button", { name: /Get a post/ }).first(),
   ).toBeVisible();
   const divider = page.locator(".sidebar-divider");
   const originalWidth = (await page.locator(".sidebar").boundingBox())!.width;
@@ -662,6 +724,12 @@ test("fits preferences and opens workspace commands on a narrow screen", async (
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Sin entorno", exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Nuevo entorno", exact: true }).first().click();
+  expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
 
   await page.locator(".rail .brand-mark").click({ button: "right" });
   const commands = page.locator(".context-commands");
@@ -811,24 +879,27 @@ test("downloads and installs an update inside desktop builds with live progress"
 });
 
 test("collapses, expands and renames collections inline from the sidebar", async ({ page }) => {
-  await openWorkspace(page);
-  const collectionBtn = page.locator("button.collection-title", { hasText: "Getting started" });
+  await openWorkspace(page, { name: "Browse users" });
+  await page.getByRole("button", { name: "Nueva petición", exact: true }).last().click();
+  await page.getByLabel("Nombre de la petición").fill("Create user");
+  const sidebar = page.locator("#request-sidebar");
+  const collectionBtn = sidebar.locator("button.collection-title", { hasText: "Workspace" });
   await expect(collectionBtn).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("button", { name: /Browse users/ })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /Browse users/ })).toBeVisible();
 
   await collectionBtn.click();
   await expect(collectionBtn).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByRole("button", { name: /Browse users/ })).toHaveCount(0);
+  await expect(sidebar.getByRole("button", { name: /Browse users/ })).toHaveCount(0);
 
   await collectionBtn.click();
   await expect(collectionBtn).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByRole("button", { name: /Browse users/ })).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: /Browse users/ })).toBeVisible();
 
   await collectionBtn.click({ button: "right" });
   await page.getByRole("button", { name: "Renombrar colección", exact: true }).click();
   const inlineInput = page.locator(".collection-rename-input");
   await expect(inlineInput).toBeFocused();
-  await expect(inlineInput).toHaveValue("Getting started");
+  await expect(inlineInput).toHaveValue("Workspace");
   await inlineInput.fill("API Core");
   await inlineInput.press("Enter");
 
@@ -836,7 +907,7 @@ test("collapses, expands and renames collections inline from the sidebar", async
   await expect(renamedBtn).toBeVisible();
   await renamedBtn.click({ button: "right" });
   await page.getByRole("button", { name: "Nueva petición aquí", exact: true }).click();
-  await expect(renamedBtn.locator("small")).toHaveText("4");
+  await expect(renamedBtn.locator("small")).toHaveText("3");
   await page.reload();
   await expect(page.locator("button.collection-title", { hasText: "API Core" })).toBeVisible();
 });

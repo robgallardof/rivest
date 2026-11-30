@@ -12,26 +12,6 @@ import {
   newRequest,
   pair,
 } from "./models";
-const example = (
-  name: string,
-  url: string,
-  method: Request["method"] = "GET",
-): Request => ({
-  ...newRequest(),
-  name,
-  url,
-  method,
-  collection: "Getting started",
-});
-const initial = [
-  example("Get a post", "{{base_url}}/posts/1"),
-  example("Browse users", "{{base_url}}/users"),
-  {
-    ...example("Create a post", "{{base_url}}/posts", "POST"),
-    headers: [pair("Content-Type", "application/json")],
-    body: '{\n  "title": "Hello from Rivest",\n  "body": "A little less friction.",\n  "userId": 1\n}',
-  },
-];
 const systemTheme = (): Theme => window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 
 type State = {
@@ -73,6 +53,12 @@ type State = {
   setLanguage: (language: State["language"]) => void;
   setEnvironment: (id: string) => void;
   saveEnvironment: (environment: Environment) => void;
+  saveEnvironmentsState: (patch: {
+    environments: Environment[];
+    environmentId: string;
+    globalVariables: Pair[];
+    localVariables: Pair[];
+  }) => void;
   record: (item: HistoryItem) => void;
   removeHistory: (id: string) => void;
   clearHistory: () => void;
@@ -90,29 +76,11 @@ export const useStore = create<State>()(
     (set) => ({
       workspaceName: "",
       setWorkspaceName: (workspaceName) => set({ workspaceName }),
-      requests: initial,
-      activeId: initial[0].id,
-      openIds: [initial[0].id],
-      environments: [
-        {
-          id: "local",
-          name: "Demo",
-          variables: [pair("base_url", "https://jsonplaceholder.typicode.com")],
-        },
-        ...["Local", "Development", "Staging", "Production"].map((name) => ({
-          id: crypto.randomUUID(),
-          name,
-          variables: [
-            pair(
-              "base_url",
-              name === "Local"
-                ? "http://localhost:3000"
-                : "https://api.example.com",
-            ),
-          ],
-        })),
-      ],
-      environmentId: "local",
+      requests: [],
+      activeId: "",
+      openIds: [],
+      environments: [],
+      environmentId: "",
       globalVariables: [],
       localVariables: [],
       preferences: defaultPreferences,
@@ -170,19 +138,21 @@ export const useStore = create<State>()(
           return { environments: [...s.environments, e], environmentId: e.id };
         }),
       removeEnvironment: (id) =>
-        set((s) =>
-          s.environments.length < 2
-            ? {}
-            : {
-                environments: s.environments.filter((e) => e.id !== id),
-                environmentId:
-                  s.environmentId === id
-                    ? s.environments.find((e) => e.id !== id)!.id
-                    : s.environmentId,
-              },
-        ),
+        set((s) => {
+          const environments = s.environments.filter((e) => e.id !== id);
+          return {
+            environments,
+            environmentId:
+              s.environmentId === id
+                ? environments[0]?.id ?? ""
+                : s.environmentId,
+          };
+        }),
       importEnvironments: (environments) =>
-        set((s) => ({ environments: [...s.environments, ...environments] })),
+        set((s) => ({
+          environments: [...s.environments, ...environments],
+          environmentId: s.environmentId || environments[0]?.id || "",
+        })),
       history: [],
       theme: systemTheme(),
       language: systemLanguage(),
@@ -252,6 +222,7 @@ export const useStore = create<State>()(
             e.id === environment.id ? environment : e,
           ),
         })),
+      saveEnvironmentsState: (patch) => set(patch),
       record: (item) =>
         set((s) => ({ history: [item, ...s.history].slice(0, 100) })),
       removeHistory: (id) =>
@@ -267,9 +238,15 @@ export const useStore = create<State>()(
           preferences?: Partial<State["preferences"]> & { uiFontSize?: number };
         }) | undefined;
         const { uiFontSize, ...preferences } = saved?.preferences ?? {};
+        const environments = saved?.environments ?? current.environments;
+        const environmentId = environments.some((e) => e.id === saved?.environmentId)
+          ? saved?.environmentId ?? ""
+          : "";
         return {
           ...current,
           ...saved,
+          environments,
+          environmentId,
           preferences: {
             ...current.preferences,
             ...preferences,

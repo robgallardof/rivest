@@ -94,7 +94,7 @@ export default function App() {
   const request = store.requests.find((r) => r.id === store.activeId);
   const environment = store.environments.find(
     (e) => e.id === store.environmentId,
-  )!;
+  );
   const [navigation, setNavigation] = useState<"collections" | "history">(
     "collections",
   );
@@ -107,7 +107,26 @@ export default function App() {
     "body",
   );
   const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const error = store.activeId ? (errors[store.activeId] ?? "") : "";
+  const clearError = (id?: string) => {
+    const target = id ?? store.activeId;
+    if (!target) return;
+    setErrors((prev) => {
+      if (!(target in prev)) return prev;
+      const next = { ...prev };
+      delete next[target];
+      return next;
+    });
+  };
+  const clearResponse = (id: string) => {
+    setResponses((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
   const [notice, setNotice] = useState("");
   const [context, setContext] = useState<{ request?: Request; collection?: string; x: number; y: number } | null>(null);
   const [workspaceDraft, setWorkspaceDraft] = useState("");
@@ -326,7 +345,7 @@ export default function App() {
     const snapshot = structuredClone(request);
     const abort = new AbortController();
     controller.current = abort;
-    setError("");
+    clearError(snapshot.id);
     setPending(snapshot.id);
     try {
       const result = await executeRequest(
@@ -334,7 +353,7 @@ export default function App() {
           snapshot,
           mergeVariables(
             store.globalVariables,
-            environment.variables,
+            environment?.variables ?? [],
             store.localVariables,
           ),
           store.preferences.timeoutMs,
@@ -342,6 +361,7 @@ export default function App() {
         abort.signal,
       );
       if (abort.signal.aborted) return;
+      clearError(snapshot.id);
       setResponses((r) => ({ ...r, [snapshot.id]: result }));
       store.record({
         id: crypto.randomUUID(),
@@ -350,8 +370,16 @@ export default function App() {
         at: new Date().toISOString(),
       });
     } catch (e) {
-      if (!abort.signal.aborted)
-        setError(e instanceof TransportError ? t(e.messageKey) : e instanceof Error ? e.message : String(e));
+      if (!abort.signal.aborted) {
+        clearResponse(snapshot.id);
+        const message =
+          e instanceof TransportError
+            ? t(e.messageKey)
+            : e instanceof Error
+              ? e.message
+              : String(e);
+        setErrors((prev) => ({ ...prev, [snapshot.id]: message }));
+      }
     } finally {
       setPending(null);
       controller.current = null;
@@ -397,7 +425,7 @@ export default function App() {
     };
     store.importRequests([example]);
     store.open(example.id);
-    setError("");
+    clearError(example.id);
     setSection(writes ? "body" : "params");
     setModal(null);
   }
@@ -414,8 +442,8 @@ export default function App() {
   const html = responseLanguage === "html" && Boolean(responseBody);
   const tableData = useMemo(() => extractJsonTable(json?.value), [json]);
   const mergedVariables = useMemo(
-    () => mergeVariables(store.globalVariables, environment.variables, store.localVariables),
-    [store.globalVariables, environment.variables, store.localVariables],
+    () => mergeVariables(store.globalVariables, environment?.variables ?? [], store.localVariables),
+    [store.globalVariables, environment?.variables, store.localVariables],
   );
   const diagnostics = useMemo(
     () => (request ? diagnoseRequest(request, mergedVariables) : []),
@@ -525,14 +553,22 @@ export default function App() {
         <div className="wordmark">
           rivest
         </div>
-        <div className="workspace-label" tabIndex={0} onContextMenu={(event) => openContext(event)}>
+        <button
+          type="button"
+          className="workspace-label"
+          onClick={() => {
+            setWorkspaceDraft(store.workspaceName || t("workspace"));
+            setModal("workspaceName");
+          }}
+          onContextMenu={(event) => openContext(event)}
+        >
           <span className="workspace-icon">R</span>
           <div>
             <strong>{store.workspaceName || t("workspace")}</strong>
             <small>{t("local")}</small>
           </div>
           <ChevronDown size={14} />
-        </div>
+        </button>
         <div className="sidebar-title">
           <span>{t(navigation)}</span>
           <button className="icon-button sidebar-collapse" aria-label={t("collapseSidebar")} title={t("collapseSidebar")}
@@ -620,7 +656,6 @@ export default function App() {
                         onContextMenu={(event) => openContext(event, r)}
                         onClick={() => {
                           store.open(r.id);
-                          setError("");
                           if (sidebarOpen) closeSidebar(true);
                         }}
                       >
@@ -662,23 +697,26 @@ export default function App() {
                         const existing = store.requests.find(
                           (r) => r.id === h.request.id,
                         );
-                        if (existing) store.open(existing.id);
-                        else {
+                        if (existing) {
+                          store.open(existing.id);
+                          clearError(existing.id);
+                          setResponses((r) => ({
+                            ...r,
+                            [existing.id]: h.response,
+                          }));
+                        } else {
                           const restored = {
                             ...h.request,
                             id: crypto.randomUUID(),
                           };
                           store.importRequests([restored]);
                           store.open(restored.id);
+                          clearError(restored.id);
                           setResponses((r) => ({
                             ...r,
                             [restored.id]: h.response,
                           }));
                         }
-                        setResponses((r) => ({
-                          ...r,
-                          [h.request.id]: h.response,
-                        }));
                       }}
                     >
                       <span
@@ -707,7 +745,11 @@ export default function App() {
                 ))}
             </>
           )}
+          {navigation === "collections" && store.requests.length === 0 && (
+            <p className="muted small sidebar-empty">{t("emptyCollections")}</p>
+          )}
           {navigation === "collections" &&
+            store.requests.length > 0 &&
             !store.requests.some((r) =>
               `${r.name} ${r.url}`.toLowerCase().includes(search.toLowerCase()),
             ) && <p className="muted small">{t("noResults")}</p>}
@@ -739,24 +781,27 @@ export default function App() {
             <Menu size={18} />
           </button>
           <div className="breadcrumb">
-              {store.workspaceName || t("workspace")}
-            <ChevronRight size={13} />
+            {store.workspaceName || t("workspace")}
             {request && (
-              <input
-                className="breadcrumb-collection"
-                aria-label={t("collectionName")}
-                value={request.collection}
-                onChange={(e) => update({ collection: e.target.value })}
-              />
+              <>
+                <ChevronRight size={13} />
+                <input
+                  className="breadcrumb-collection"
+                  aria-label={t("collectionName")}
+                  value={request.collection}
+                  onChange={(e) => update({ collection: e.target.value })}
+                />
+              </>
             )}
           </div>
           <div className="topbar-actions">
             <button
               className="environment-button"
+              title={t("environment")}
               onClick={() => setModal("environment")}
             >
-              <EnvironmentIcon environment={environment} />
-              {environment.name}
+              <EnvironmentIcon environment={environment ?? {}} />
+              <span>{environment?.name || t("noEnvironment")}</span>
               <ChevronDown size={13} />
             </button>
             <span className="divider" />
@@ -796,7 +841,6 @@ export default function App() {
                   <button
                     onClick={() => {
                       store.open(id);
-                      setError("");
                     }}
                   >
                     <span className={`method-label ${r.method.toLowerCase()}`}>
@@ -859,8 +903,9 @@ export default function App() {
                   className="icon-button"
                   aria-label={t("delete")}
                   onClick={() => {
+                    clearResponse(request.id);
+                    clearError(request.id);
                     store.remove(request.id);
-                    setError("");
                   }}
                 >
                   <Trash2 size={16} />
@@ -1066,7 +1111,7 @@ export default function App() {
               <div className="response-heading">
                 <div>
                   <span className="response-label">{t("response")}</span>
-                  {response && (
+                  {response && pending !== request.id && (
                     <>
                       <span
                         className={`status-badge ${response.status >= 400 ? "failure" : ""}`}
@@ -1094,17 +1139,14 @@ export default function App() {
                   )}
                 </div>
                 <div>
-                  {response && (
+                  {(response || error) && pending !== request.id && (
                     <button
                       className="icon-button"
                       aria-label={t("clearResponse")}
-                      onClick={() =>
-                        setResponses((s) => {
-                          const next = { ...s };
-                          delete next[request.id];
-                          return next;
-                        })
-                      }
+                      onClick={() => {
+                        clearResponse(request.id);
+                        clearError(request.id);
+                      }}
                     >
                       <X size={15} />
                     </button>
@@ -1117,12 +1159,6 @@ export default function App() {
                   </button>
                 </div>
               </div>
-              {error && (
-                <div role="alert" className="error-banner">
-                  <strong>{t("error")}</strong>
-                  <span>{error}</span>
-                </div>
-              )}
               {pending === request.id ? (
                 <div className="response-loading">
                   <h2 role="status">{t("sending")}</h2>
@@ -1133,6 +1169,32 @@ export default function App() {
                   >
                     {t("cancel")}
                   </button>
+                </div>
+              ) : error ? (
+                <div role="alert" className="response-error-state">
+                  <div className="response-error-icon" aria-hidden="true">
+                    <AlertTriangle size={26} />
+                  </div>
+                  <h2>{t("error")}</h2>
+                  <p>{error}</p>
+                  <div className="response-error-actions">
+                    <button
+                      type="button"
+                      className="text-button action-button"
+                      onClick={() => void send()}
+                    >
+                      <RefreshCw size={14} />
+                      {t("retry")}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button action-button"
+                      onClick={() => clearError(request.id)}
+                    >
+                      <X size={14} />
+                      {t("dismiss")}
+                    </button>
+                  </div>
                 </div>
               ) : response ? (
                 <>
@@ -1250,15 +1312,26 @@ export default function App() {
             </section>
           </div>
         ) : (
-          <div className="empty-state">
+          <div className="empty-state workspace-empty-state">
             <div className="empty-icon">
               <Layers3 size={30} />
             </div>
             <h2>{t("noRequest")}</h2>
-            <button className="send-button" onClick={store.add}>
-              <Plus size={15} />
-              {t("newRequest")}
-            </button>
+            <p>{t("emptyWorkspaceHint")}</p>
+            <div className="empty-state-actions">
+              <button className="send-button" onClick={store.add}>
+                <Plus size={15} />
+                {t("newRequest")}
+              </button>
+              <button
+                type="button"
+                className="text-button action-button"
+                onClick={() => setModal("transfer")}
+              >
+                <ArrowDownToLine size={15} />
+                {t("import")}
+              </button>
+            </div>
           </div>
         )}
         <footer className="statusbar">
@@ -1284,7 +1357,7 @@ export default function App() {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="modal-overlay" />
-          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" || modal === "batch" ? "settings-dialog" : ""} ${modal === "profiles" ? "profiles-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""} ${modal === "workspaceName" || modal === "map" ? "compact-dialog" : ""}`}
+          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" || modal === "batch" ? "settings-dialog" : ""} ${modal === "environment" ? "environment-dialog" : ""} ${modal === "profiles" ? "profiles-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""} ${modal === "workspaceName" || modal === "map" ? "compact-dialog" : ""}`}
             onOpenAutoFocus={(event) => {
               modalOpener.current = document.activeElement as HTMLElement | null;
               if (modal === "workspaceName") {
@@ -1327,7 +1400,7 @@ export default function App() {
               {modal === "batch" ? t("batchIntro", { counter: "{{counter}}" }) : modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "workspaceName" ? t("workspaceRenameDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
             </Dialog.Description>
             {modal === "batch" && request ? (
-              <BatchPanel request={request} variables={mergedVariables} timeoutMs={store.preferences.timeoutMs} onInspect={(result) => { setResponses((previous) => ({ ...previous, [request.id]: result })); setResponseTab("body"); closeModal(); }} />
+              <BatchPanel request={request} variables={mergedVariables} timeoutMs={store.preferences.timeoutMs} onInspect={(result) => { clearError(request.id); setResponses((previous) => ({ ...previous, [request.id]: result })); setResponseTab("body"); closeModal(); }} />
             ) : modal === "workspaceName" ? (
               <form className="dialog-form" onSubmit={(event) => {
                 event.preventDefault();
@@ -1458,7 +1531,13 @@ export default function App() {
             ) : modal === "profiles" ? (
               <ProfilePanel onboarding={onboarding} onFinish={closeModal} />
             ) : modal === "environment" ? (
-              <EnvironmentManager />
+              <EnvironmentManager
+                onClose={closeModal}
+                onSaved={() => {
+                  closeModal();
+                  setNotice(t("environmentSaved"));
+                }}
+              />
             ) : modal === "requestPreview" ? (
               <RequestPreview />
             ) : modal === "help" ? (

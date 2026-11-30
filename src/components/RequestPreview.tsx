@@ -12,11 +12,11 @@ export default function RequestPreview() {
   const r = s.requests.find((r) => r.id === s.activeId)!;
   let code = "";
   try {
-    const env = s.environments.find((e) => e.id === s.environmentId)!;
+    const env = s.environments.find((e) => e.id === s.environmentId);
     code = snippet(
       prepareRequest(
         r,
-        mergeVariables(s.globalVariables, env.variables, s.localVariables),
+        mergeVariables(s.globalVariables, env?.variables ?? [], s.localVariables),
         s.preferences.timeoutMs,
       ),
       language,

@@ -47,6 +47,7 @@ export default function PairEditor({
           />
           {secretControl && (
             <button
+              type="button"
               className={`icon-button ${row.secret ? "secret-active" : ""}`}
               aria-label={t("secret")}
               aria-pressed={!!row.secret}
@@ -56,6 +57,7 @@ export default function PairEditor({
             </button>
           )}
           <button
+            type="button"
             className="icon-button"
             aria-label={t("delete")}
             onClick={() => onChange(rows.filter((r) => r.id !== row.id))}
@@ -65,6 +67,7 @@ export default function PairEditor({
         </div>
       ))}
       <button
+        type="button"
         className="text-button add-row"
         onClick={() => onChange([...rows, pair()])}
       >
