@@ -920,3 +920,69 @@ test("collapses, expands and renames collections inline from the sidebar", async
   await page.reload();
   await expect(page.locator("button.collection-title", { hasText: "API Core" })).toBeVisible();
 });
+
+test("scrolls a long workspace list without moving the sidebar controls", async ({ page }) => {
+  await page.setViewportSize({ width: 1080, height: 560 });
+  await openCleanWorkspace(page);
+  await page.locator(".topbar").getByRole("button", { name: "Importar", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("input[type=file]").setInputFiles({
+    name: "workspace.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({
+      info: { name: "Workspace scroll" },
+      item: Array.from({ length: 30 }, (_, index) => ({
+        name: `Request ${index + 1}`,
+        request: { method: "GET", url: `https://example.com/${index + 1}` },
+      })),
+    })),
+  });
+  await dialog.getByRole("button", { name: "Importar al espacio", exact: true }).click();
+  await dialog.getByRole("button", { name: "Cerrar", exact: true }).click();
+
+  const sidebar = page.locator("#request-sidebar");
+  const list = sidebar.getByRole("region", { name: "Colecciones", exact: true });
+  const footer = sidebar.locator(".sidebar-footer");
+  const footerBefore = await footer.boundingBox();
+  await expect(footer).toBeInViewport();
+  await list.focus();
+  await list.press("End");
+  await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  const last = list.getByRole("button", { name: "GET Request 30", exact: true });
+  await expect(last).toBeInViewport();
+  expect((await footer.boundingBox())!.y).toBeCloseTo(footerBefore!.y);
+  await last.click();
+  await expect(page.getByLabel("Nombre de la petición")).toHaveValue("Request 30");
+});
+
+test("expands the Body editor and restores the previous split", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "Cuerpo", exact: true }).click();
+  const editor = page.locator(".body-editor");
+  const original = (await editor.boundingBox())!.height;
+  await editor.getByRole("button", { name: "Ampliar el editor del cuerpo" }).click();
+  await expect(page.locator(".response-panel")).toBeHidden();
+  expect((await editor.boundingBox())!.height).toBeGreaterThan(original + 100);
+  await editor.getByRole("button", { name: "Restaurar el tamaño del editor del cuerpo" }).click();
+  await expect(page.locator(".response-panel")).toBeVisible();
+  expect((await editor.boundingBox())!.height).toBeCloseTo(original, 0);
+});
+
+test("keeps the Settings close button stationary while its content scrolls", async ({ page }) => {
+  await page.setViewportSize({ width: 650, height: 450 });
+  await openWorkspace(page);
+  const opener = page.getByRole("button", { name: "Preferencias", exact: true });
+  await opener.click();
+  const dialog = page.getByRole("dialog");
+  const close = dialog.getByRole("button", { name: "Cerrar", exact: true });
+  const content = dialog.locator(".modal-body");
+  const before = (await close.boundingBox())!.y;
+  await content.hover();
+  await page.mouse.wheel(0, 800);
+  await expect.poll(() => content.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(close).toBeInViewport();
+  expect((await close.boundingBox())!.y).toBeCloseTo(before);
+  await close.click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});

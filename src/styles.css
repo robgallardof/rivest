@@ -145,6 +145,7 @@ kbd {
 .app-shell {
   display: grid;
   grid-template-columns: 62px 258px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: 100dvh;
   min-height: 0;
   overflow: hidden;
@@ -200,7 +201,9 @@ kbd {
   display: flex;
   flex-direction: column;
   padding: 0 15px;
+  min-height: 0;
 }
+.sidebar > :not(.request-tree) { flex-shrink: 0; }
 .wordmark {
   height: 76px;
   display: flex;
@@ -297,9 +300,12 @@ kbd {
   font-size: 1.153846rem;
 }
 .request-tree {
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
   flex: 1;
 }
+.request-tree:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .collection {
   margin-bottom: 20px;
 }
@@ -750,6 +756,7 @@ main {
   font-size: 0.769231rem;
   color: var(--muted);
 }
+.body-editor-actions { display: flex; align-items: center; gap: .5rem; }
 .editor-toolbar > span {
   display: flex;
   gap: 6px;
@@ -1024,6 +1031,9 @@ main {
   margin: 0;
 }
 .settings-dialog { width: min(44rem, calc(100vw - 1rem)); }
+.preferences-dialog { display: flex; flex-direction: column; overflow: hidden; }
+.preferences-dialog > .modal-heading { flex: 0 0 auto; }
+.preferences-dialog > .modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .preferences {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));

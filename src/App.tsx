@@ -258,6 +258,11 @@ export default function App() {
     "settings" | "environment" | "transfer" | "requestPreview" | "help" | "profiles" | "map" | "workspaceName" | "batch" | null
   >(() => !store.activeProfileId && !store.profilePromptDismissed ? "profiles" : null);
   const onboarding = modal === "profiles" && !activeProfile && !store.profilePromptDismissed;
+  const modalDescription = (
+    <Dialog.Description className="muted small modal-description">
+      {modal === "batch" ? t("batchIntro", { counter: "{{counter}}" }) : modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "workspaceName" ? t("workspaceRenameDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
+    </Dialog.Description>
+  );
   const closeModal = () => {
     if (onboarding) store.dismissProfilePrompt();
     setModal(null);
@@ -608,7 +613,7 @@ export default function App() {
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        <div className="request-tree">
+        <div className="request-tree" role="region" aria-label={t(navigation)} tabIndex={0}>
           {navigation === "collections" ? (
             groups.map((group) => {
               const requests = store.requests.filter(
@@ -1031,24 +1036,32 @@ export default function App() {
                       <span>
                         {requestLanguage === "plaintext" ? t("plainText") : requestLanguage.toUpperCase()} <Braces size={13} />
                       </span>
-                      {requestLanguage === "json" && <button
-                        className="text-button"
-                        onClick={() => {
-                          try {
-                            update({
-                              body: JSON.stringify(
-                                JSON.parse(request.body),
-                                null,
-                                2,
-                              ),
-                            });
-                          } catch {
-                            setNotice(t("invalidJson"));
-                          }
-                        }}
-                      >
-                        {t("format")}
-                      </button>}
+                      <div className="body-editor-actions">
+                        {requestLanguage === "json" && <button
+                          className="text-button"
+                          onClick={() => {
+                            try {
+                              update({
+                                body: JSON.stringify(
+                                  JSON.parse(request.body),
+                                  null,
+                                  2,
+                                ),
+                              });
+                            } catch {
+                              setNotice(t("invalidJson"));
+                            }
+                          }}
+                        >
+                          {t("format")}
+                        </button>}
+                        <button type="button" className="icon-button"
+                          aria-label={t(expandedPanel === "request" ? "restoreBody" : "expandBody")}
+                          title={t(expandedPanel === "request" ? "restoreBody" : "expandBody")}
+                          onClick={() => setExpandedPanel(expandedPanel === "request" ? null : "request")}>
+                          {expandedPanel === "request" ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                        </button>
+                      </div>
                     </div>
                     <Suspense fallback={<EditorSkeleton />}>
                       <CodeEditor
@@ -1371,7 +1384,7 @@ export default function App() {
       >
         <Dialog.Portal>
           <Dialog.Overlay className="modal-overlay" />
-          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" || modal === "batch" ? "settings-dialog" : ""} ${modal === "environment" ? "environment-dialog" : ""} ${modal === "profiles" ? "profiles-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""} ${modal === "workspaceName" || modal === "map" ? "compact-dialog" : ""}`}
+          <Dialog.Content className={`modal ${modal === "settings" || modal === "profiles" || modal === "batch" ? "settings-dialog" : ""} ${modal === "settings" ? "preferences-dialog" : ""} ${modal === "environment" ? "environment-dialog" : ""} ${modal === "profiles" ? "profiles-dialog" : ""} ${modal === "profiles" && onboarding ? "onboarding-dialog" : ""} ${modal === "workspaceName" || modal === "map" ? "compact-dialog" : ""}`}
             onOpenAutoFocus={(event) => {
               modalOpener.current = document.activeElement as HTMLElement | null;
               if (modal === "workspaceName") {
@@ -1410,9 +1423,7 @@ export default function App() {
                 <X size={18} />
               </Dialog.Close>
             </div>
-            <Dialog.Description className="muted small modal-description">
-              {modal === "batch" ? t("batchIntro", { counter: "{{counter}}" }) : modal === "map" ? t("mapDescription", { path: mapping.path }) : modal === "profiles" ? t("profileDescription") : modal === "workspaceName" ? t("workspaceRenameDescription") : modal === "help" ? t("helpIntro") : modal === "environment" ? t("authHint") : t("privacy")}
-            </Dialog.Description>
+            {modal !== "settings" && modalDescription}
             {modal === "batch" && request ? (
               <BatchPanel request={request} variables={mergedVariables} timeoutMs={store.preferences.timeoutMs} onInspect={(result) => { clearError(request.id); setResponses((previous) => ({ ...previous, [request.id]: result })); setResponseTab("body"); closeModal(); }} />
             ) : modal === "workspaceName" ? (
@@ -1439,7 +1450,8 @@ export default function App() {
                 </div>
               </form>
             ) : modal === "settings" ? (
-              <>
+              <div className="modal-body">
+                {modalDescription}
                 <Preferences />
                 <section className="settings-updates" ref={updatesSection}>
                   <h3>{t("updates")} <small>v{appVersion}</small></h3>
@@ -1528,7 +1540,7 @@ export default function App() {
                   <span className="muted" role="status"><Check size={15} />{t("preferencesAutosaved")}</span>
                   <Dialog.Close className="text-button action-button action-primary"><Check size={15} />{t("done")}</Dialog.Close>
                 </div>
-              </>
+              </div>
             ) : modal === "map" ? (
               <form className="dialog-form" onSubmit={(event) => {
                 event.preventDefault();
