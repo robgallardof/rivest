@@ -589,7 +589,7 @@ test("scales interface text and resizes or expands panels", async ({ page }) => 
   await page.mouse.up();
   expect((await request.boundingBox())!.height).toBeGreaterThan(initialHeight);
   await divider.press("End");
-  await expect(divider).toHaveAttribute("aria-valuenow", "75");
+  await expect(divider).toHaveAttribute("aria-valuenow", "90");
   expect((await request.boundingBox())!.height).toBeGreaterThan(initialHeight);
 
   await page.getByRole("button", { name: "Ampliar el panel de respuesta" }).click();
@@ -611,7 +611,45 @@ test("scales interface text and resizes or expands panels", async ({ page }) => 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await page.reload();
   await expect(page.locator("html")).toHaveCSS("font-size", "26px");
-  await expect(divider).toHaveAttribute("aria-valuenow", "75");
+  await expect(divider).toHaveAttribute("aria-valuenow", "90");
+});
+
+test("can drag Response down while keeping it above the footer on a short window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 740 });
+  await openWorkspace(page);
+  const workspace = page.locator(".workspace");
+  const divider = page.getByRole("separator", { name: /Ajustar los paneles/ });
+  const response = page.locator(".response-panel");
+  const footer = page.locator(".statusbar");
+  const bounds = (await workspace.boundingBox())!;
+  const handle = (await divider.boundingBox())!;
+  const x = handle.x + handle.width / 2;
+  const initialHeight = (await response.boundingBox())!.height;
+  await page.mouse.move(x, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x, bounds.y + bounds.height - 15, { steps: 12 });
+  await page.mouse.up();
+  await expect(divider).toHaveAttribute("aria-valuenow", "90");
+  const compact = (await response.boundingBox())!;
+  expect(compact.height).toBeLessThan(initialHeight);
+  expect(compact.height).toBeLessThan(bounds.height * .23);
+  expect(compact.y + compact.height).toBeLessThanOrEqual((await footer.boundingBox())!.y + 1);
+  expect(await workspace.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+  const state = response.locator(".empty-state");
+  const message = state.locator("p");
+  await message.scrollIntoViewIfNeeded();
+  await expect(message).toBeInViewport();
+
+  await page.route("https://jsonplaceholder.typicode.com/**", (route) =>
+    route.fulfill({ status: 200, json: { compact: true } }),
+  );
+  await page.getByRole("button", { name: "Enviar", exact: true }).click();
+  await expect(response.getByText("200 OK")).toBeInViewport();
+  await expect(response.locator(".response-toolbar")).toBeInViewport();
+  await expect(response.locator(".response-content")).toBeInViewport();
+  expect(await workspace.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: "Ampliar el panel de respuesta" }).click();
+  await expect(page.locator("#request-panel")).toBeHidden();
 });
 
 test("manages environments and never persists local overrides", async ({

@@ -41,7 +41,7 @@ const preferencesSchema = z.object({
   density: z.enum(["comfortable", "compact"]),
   layout: z.enum(["stacked", "columns"]),
   fontSize: z.number().refine((value) => fontSizes.includes(value)),
-  requestShare: z.number().min(25).max(75),
+  requestShare: z.number().min(25).max(90),
   sidebarWidth: z.number().int().min(200).max(480).default(258),
   timeoutMs: z.number().int().min(0).max(MAX_TIMEOUT_MS),
   palette: paletteSchema.optional(),

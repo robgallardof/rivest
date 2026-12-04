@@ -1847,14 +1847,31 @@ main {
   .workspace-help, .example-actions button { min-height: 44px; }
 }
 
-.workspace { overflow: auto; }
-.layout-stacked .request-panel {
-  height: auto;
-  flex: 0 0 var(--request-share, 45%);
-  min-height: max(265px, 20rem);
+.workspace { overflow: auto; --panel-divider-size: 10px; }
+.layout-stacked {
+  --request-min: max(265px, 20rem);
+  --response-min: max(100px, 8rem);
 }
-.layout-stacked .response-panel { min-height: max(180px, 15rem); }
-.layout-columns .request-panel { flex: 0 0 var(--request-share, 45%); border-right: 0; }
+.layout-stacked:has(.response-toolbar) { --response-min: max(160px, 13rem); }
+.layout-stacked:not([data-expanded]) .request-panel {
+  height: auto;
+  /* Keep the response and its controls above the footer, even at maximum drag. */
+  flex: 0 0 min(var(--request-share, 45%), calc(100% - var(--response-min) - var(--panel-divider-size)));
+  min-height: var(--request-min);
+}
+.layout-stacked[data-expanded="request"] .request-panel { height: auto; }
+.layout-stacked .response-panel {
+  min-height: var(--response-min);
+  margin-top: 0;
+}
+.layout-stacked .response-panel > :is(.empty-state, .response-error-state, .response-loading) {
+  min-height: 0;
+  overflow: auto;
+}
+.layout-stacked .empty-state { justify-content: safe center; }
+.layout-stacked .empty-state > * { flex-shrink: 0; }
+.layout-stacked .response-error-state { place-content: safe center; }
+.layout-columns .request-panel { flex: 0 0 min(var(--request-share, 45%), 75%); border-right: 0; }
 .workspace[data-expanded="request"] .response-panel,
 .workspace[data-expanded="response"] .request-panel { display: none; }
 .workspace[data-expanded] > section { flex: 1 0 auto; }
@@ -1863,7 +1880,7 @@ main {
 .panel-divider {
   display: grid;
   place-items: center;
-  flex: 0 0 10px;
+  flex: 0 0 var(--panel-divider-size, 10px);
   cursor: row-resize;
   touch-action: none;
   background: var(--panel);
@@ -1894,7 +1911,8 @@ main {
 .section-tabs { overflow-x: auto; }
 
 @media (pointer: coarse) {
-  .panel-divider { flex-basis: 24px; }
+  .workspace { --panel-divider-size: 24px; }
+  .panel-divider { flex-basis: var(--panel-divider-size, 24px); }
 }
 
 :root[data-font-size="12"] { --ui-text-size: 12px; }
